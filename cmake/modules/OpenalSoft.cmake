@@ -14,7 +14,7 @@ if(WIN32)
     download_and_extract_sdk(${SOFT_OAL_SDK_URL} ${SOFT_OAL_SDK_ZIP} ${SOFT_OAL_SDK_DIR})
 
     set(SOFT_OAL_DLL "${SOFT_OAL_SDK_DIR}/soft_oal.dll")
-    set(SOFT_OAL_INI "${SOFT_OAL_SDK_DIR}/alsoft.ini")
+    set(SOFT_OAL_INI "${CMAKE_CURRENT_LIST_DIR}/alsoft.ini")
 
     if(EXISTS "${OPENAL_INCLUDE_DIR}" AND EXISTS "${OPENAL_LIBRARY}")
         # Используем готовый NuGet‑пакет
