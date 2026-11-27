@@ -7,7 +7,7 @@
 ////////////////////////////////////////////////////////////////////////////
 
 #include "StdAfx.h"
-#include "alife_simulator_base.h"
+#include "alife_simulator.h"
 #include "relation_registry.h"
 #include "alife_registry_wrappers.h"
 #include "xrServer_Objects_ALife_Items.h"
@@ -76,6 +76,8 @@ void CALifeSimulatorBase::unregister_object	(CSE_ALifeDynamicObject *object, boo
 //			if (object->used_ai_locations())
 				graph().level().remove	(object,!object->used_ai_locations());
 		}
+
+	object->alife().OnFinalSquadObjectRelease(*object);
 }
 
 void CALifeSimulatorBase::on_death			(CSE_Abstract *killed, CSE_Abstract *killer)
