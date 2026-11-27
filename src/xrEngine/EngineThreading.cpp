@@ -1,6 +1,5 @@
 #include "stdafx.h"
 #include "EngineThreading.h"
-#include "CustomHUD.h"
 #include "IGame_Persistent.h"
 #include "IGame_Level.h"
 #include "Rain.h"
@@ -23,7 +22,7 @@ void XRay::Engine::PreRenderThread()
 			it();
 	}
 
-	if (g_pGamePersistent && !g_pGamePersistent->m_pMainMenu->IsActive())
+	if (g_pGamePersistent && (g_pGamePersistent->m_pMainMenu == nullptr || !g_pGamePersistent->m_pMainMenu->IsActive()))
 	{
 		if (g_pGamePersistent->pEnvironment && g_pGamePersistent->pEnvironment->eff_Rain)
 			g_pGamePersistent->pEnvironment->eff_Rain->UpdateItems();
@@ -38,13 +37,6 @@ void XRay::Engine::GameThread()
 {
 	Platform::SetThreadName("X-Ray Game Thread");
 	PROF_START_THREAD("X-Ray Game Thread");
-	// we has granted permission to execute
-	{
-		PROF_EVENT("g_hud OnFrameMT");
-		if (g_hud)
-			g_hud->OnFrameMT();
-	}
-
 	{
 		PROF_EVENT("SoundEvent_Dispatch");
 		if (g_pGameLevel && g_pGameLevel->bReady)

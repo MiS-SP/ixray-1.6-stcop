@@ -14,14 +14,17 @@
 #include "../Include/xrRender/UIRender.h"
 #include "../Include/xrRender/Kinematics.h"
 #include "ParticlesObject.h"
+#include "PuddleEffects.h"
 #include "AnomalyZone.h"
 #include "HUDManager.h"
+#include "../xrEngine/GameMtlLib.h"
 #include "../xrEngine/xr_ioc_cmd.h"
 
 #define HIT_POWER_EPSILON 0.05f
 #define WALLMARK_SIZE 0.04f
 
 constexpr float MIN_RAYPICK_ERROR_DISTANCE = .1f;
+constexpr float PuddleImpactDistanceSquared = 50.f * 50.f;
 
 int bullet_manager_frequency = 100;
 float const CBulletManager::parent_ignore_distance = 3.f;
@@ -244,14 +247,44 @@ void CBulletManager::Update(float dt)
 	float fixed_step = 1.f / (float)bullet_manager_frequency;
 	clamp(fixed_step, EPS_S, 1.f);
 
+	PuddleWetness = !m_Bullets.empty() ? Level().GetPuddleWetness() : 0.f;
 	while (accumulated_delta >= fixed_step)
 	{
 		accumulated_delta -= fixed_step;
 		Step();
 	}
+	PlayPuddleImpacts();
 }
 
-CBulletManager::CBulletManager()
+void CBulletManager::PlayPuddleImpacts()
+{
+	if (PuddleImpacts.empty())
+	{
+		return;
+	}
+
+	const auto& Puddles = Level().Puddles;
+	auto* Default = Puddles.GetDefaultBulletPair();
+	for (const auto& Impact : PuddleImpacts)
+	{
+		auto* Pair = Puddles.GetMaterialPair(Impact.Material);
+		auto* SoundPair = Pair && !Pair->CollideSounds.empty() ? Pair : Default;
+		auto* ParticlePair = Pair && !Pair->CollideParticles.empty() ? Pair : Default;
+		if (SoundPair && !SoundPair->CollideSounds.empty())
+		{
+			auto& Sound = SoundPair->CollideSounds[PuddleRandom.randI(SoundPair->CollideSounds.size())];
+			Fvector Position = Impact.Position;
+			Sound.play_no_feedback(Level().Objects.net_Find(Impact.Shooter), 0, 0.f, &Position);
+		}
+		if (ParticlePair)
+		{
+			PuddleEffects::PlayParticles(*ParticlePair, Impact.Position, Impact.Normal, PuddleRandom);
+		}
+	}
+	PuddleImpacts.clear();
+}
+
+CBulletManager::CBulletManager() : pure_relcase(&CBulletManager::ReleaseObject)
 {
 	m_Bullets.clear();
 	m_Bullets.reserve(100);
@@ -265,6 +298,24 @@ CBulletManager::~CBulletManager()
 	m_RicochetSounds.clear();
 	m_Events.clear();
 	Device.seqFrame.Remove(this);
+}
+
+void CBulletManager::ReleaseObject(CObject* Object)
+{
+	const u16 ObjectId = Object->ID();
+	if (ObjectId == u16(-1))
+	{
+		return;
+	}
+
+	// A new object can reuse this ID before the next simulation step.
+	for (_event& Event : m_Events)
+	{
+		if (Event.TargetId == ObjectId)
+		{
+			Event.TargetId = u16(-1);
+		}
+	}
 }
 
 void CBulletManager::Load()
@@ -351,6 +402,7 @@ void CBulletManager::Clear()
 {
 	m_Bullets.clear();
 	m_Events.clear();
+	PuddleImpacts.clear();
 	m_Bullets_Tracers.clear();
 	m_WhineSounds.clear();
 	m_RicochetSounds.clear();
@@ -999,6 +1051,10 @@ bool CBulletManager::firetrace_callback(collide::rq_result& result, LPVOID param
 			if (CAnomalyZone* CZ = go->cast_anomaly_zone())
 			{
 				u8 flag = CZ->PlayEntranceSmallParticles(collide_position, bullet.dir, bullet.start_velocity, true);
+				if (flag >= 1 && flag <= 3)
+				{
+					data.PuddleRange = std::min(data.PuddleRange, result.range);
+				}
 				if (flag == u8(1))
 				{
 					data.collide_time = 1.f;
@@ -1057,6 +1113,7 @@ bool CBulletManager::firetrace_callback(collide::rq_result& result, LPVOID param
 	update_bullet(bullet, data, gravity, wind, air_resistance);
 	if (fis_zero(bullet.speed))
 	{
+		data.PuddleRange = std::min(data.PuddleRange, result.range);
 		return false;
 	}
 
@@ -1064,6 +1121,8 @@ bool CBulletManager::firetrace_callback(collide::rq_result& result, LPVOID param
 	{
 		return true;
 	}
+
+	data.PuddleRange = std::min(data.PuddleRange, result.range);
 
 	// статический объект
 	if (!result.O)
@@ -1136,14 +1195,26 @@ bool CBulletManager::trajectory_check_error(
 
 	start_to_target.mul(1.f / distance);
 
-	bullet_test_callback_data data;
+	bullet_test_callback_data data{};
 	data.pBullet = &bullet;
 	data.high_time = high;
+	data.PuddleRange = distance;
 	bullet.flags.ricochet_was = 0;
 	bullet.dir = start_to_target;
 
 	collide::ray_defs RD(start, start_to_target, distance, CDB::OPT_FULL_TEST, collide::rq_target(collide::rqtBoth | collide::rqtShape));
 	bool const result = Level().ObjectSpace.RayQuery(storage, RD, firetrace_callback, &data, test_callback, nullptr);
+
+	if (PuddleWetness > 0.f && PuddleImpacts.size() < MaxPuddleImpacts &&
+		SqrDistancePointToSegment(Device.vCameraPosition, start, Fvector().mul(start_to_target, data.PuddleRange)) < PuddleImpactDistanceSquared)
+	{
+		CLevelPuddles::Hit Surface;
+		if (Level().Puddles.Trace(start, start_to_target, data.PuddleRange, PuddleWetness, Surface) &&
+			Surface.Position.distance_to_sqr(Device.vCameraPosition) < PuddleImpactDistanceSquared)
+		{
+			PuddleImpacts.push_back({Surface.Position, Surface.Normal, bullet.bullet_material_idx, bullet.parent_id});
+		}
+	}
 
 	if (!result || data.collide_time == 0.f)
 	{
@@ -1689,27 +1760,29 @@ void CBulletManager::RegisterEvent(EventType Type, bool _dynamic, SBullet* bulle
 		{
 			E.dynamic = _dynamic;
 			E.point = end_point;
-			E.R = R;
+			E.HitRange = R.range;
+			E.HitElement = R.element;
 			E.tgt_material = tgt_material;
 
 			ObjectHit(&E.hit_result, bullet, end_point, R, tgt_material, E.normal);
 
 			if (_dynamic)
 			{
-				E.Repeated = R.O->ID() == E.bullet.targetID;
+				E.TargetId = R.O->ID();
+				E.Repeated = E.TargetId == E.bullet.targetID;
 				
 				if (IsGameTypeSingle())
 				{
-					bullet->targetID = R.O->ID();
+					bullet->targetID = E.TargetId;
 				}
 				else
 				{
-					if (bullet->targetID != R.O->ID())
+					if (bullet->targetID != E.TargetId)
 					{
 						CGameObject* pGO = R.O->cast_game_object();
 						if (pGO == nullptr || !pGO->BonePassBullet((u16)R.element))
 						{
-							bullet->targetID = R.O->ID();
+							bullet->targetID = E.TargetId;
 						}
 					}
 				}

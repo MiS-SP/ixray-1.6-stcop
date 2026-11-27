@@ -4,6 +4,7 @@
 
 #pragma once
 #include "WeaponAmmo.h"
+#include "../xrEngine/pure_relcase.h"
 
 #include "../xrUI/ui_defs.h"
 
@@ -98,7 +99,7 @@ struct SBullet
 
 class CLevel;
 
-class CBulletManager : public pureFrame
+class CBulletManager : public pureFrame, private pure_relcase
 {
 	static float const parent_ignore_distance;
 
@@ -112,6 +113,18 @@ class CBulletManager : public pureFrame
 	using BulletVecIt = BulletVec::iterator;
 
 	float accumulated_delta = 0.f;
+	float PuddleWetness = 0.f;
+	static constexpr int MaxPuddleImpacts = 16;
+
+	struct PuddleImpact
+	{
+		Fvector Position;
+		Fvector Normal;
+		u16 Material;
+		u16 Shooter;
+	};
+	FixedVector<PuddleImpact, MaxPuddleImpacts> PuddleImpacts;
+	CRandom PuddleRandom;
 
 	friend CLevel;
 
@@ -131,7 +144,9 @@ class CBulletManager : public pureFrame
 		SBullet bullet;
 		Fvector normal;
 		Fvector point;
-		collide::rq_result R;
+		float HitRange;
+		int HitElement;
+		u16 TargetId = u16(-1);
 		u16 tgt_material;
 	};
 	static void CalculateNewVelocity(Fvector& dest_new_vel, Fvector const& old_velocity, float ar, float life_time);
@@ -183,6 +198,7 @@ protected:
 	void PlayWhineSound(SBullet* bullet, CObject* object, const Fvector& pos);
 	void PlayRicochetSound(SBullet* bullet, CObject* object, const Fvector& pos);
 	void PlayExplodePS(const Fmatrix& xf);
+	void PlayPuddleImpacts();
 	// функция обработки хитов объектов
 	static bool test_callback(const collide::ray_defs& rd, CObject* object, LPVOID params);
 	static bool firetrace_callback(collide::rq_result& result, LPVOID params);
@@ -233,6 +249,7 @@ protected:
 		float dt
 	);
 
+	void ReleaseObject(CObject* Object);
 	void Step();
 	void Update(float dt);
 
@@ -258,4 +275,5 @@ struct bullet_test_callback_data
 	SBullet* pBullet;
 	float collide_time;
 	float high_time;
+	float PuddleRange;
 };

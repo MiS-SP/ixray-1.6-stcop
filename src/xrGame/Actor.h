@@ -32,6 +32,7 @@ class CActorCondition;
 class CAI_Stalker;
 class CInventoryItem;
 class CCustomOutfit;
+class CArmorBase;
 class CGameTaskRegistryWrapper;
 class CGameNewsRegistryWrapper;
 class CCharacterPhysicsSupport;
@@ -136,6 +137,7 @@ public:
 	virtual void						Load				( const char* section );
 
 	virtual void						shedule_Update		( u32 T );
+	CArmorBase* GetVisorArmor() const;
 	void PlayRainOnHelmetSound();
 	virtual void						UpdateCL			( );
 	void draw_electrical_fur();
@@ -545,7 +547,7 @@ public:
 
 	CGameObject*			ObjectWeLookingAt			() {return m_pObjectWeLookingAt;}
 	CInventoryOwner*		PersonWeLookingAt			() {return m_pPersonWeLookingAt;}
-	const char*					GetDefaultActionForObject	() {return *m_sDefaultObjAction;}
+	const shared_str& GetDefaultActionForObject() const { return m_sDefaultObjAction; }
 protected:
 	CUsableScriptObject*	m_pUsableObject;
 	// Person we're looking at
@@ -1008,7 +1010,6 @@ private:
 	float m_burn_restore_material_speed = 0.0f;
 	float m_actor_burn_restore_speed = 0.0f;
 	float GetMaterialBurnRestoreSpeed(const char* mtl);
-	bool m_need_fire_particle = false;
 	Fvector2 leftStickThreshold;
 
 	bool isGamepadShooting = false;

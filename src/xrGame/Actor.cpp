@@ -1778,6 +1778,21 @@ void CActor::UpdateLensFOV(CWeapon* wpn, float value)
 	Cameras().SetCameraFov(value);
 }
 
+CArmorBase* CActor::GetVisorArmor() const
+{
+	if (CHelmet* Helmet = GetHelmet(); Helmet && Helmet->GlassPresent)
+	{
+		return Helmet;
+	}
+
+	if (CCustomOutfit* Outfit = GetOutfit(); Outfit && Outfit->GlassPresent)
+	{
+		return Outfit;
+	}
+
+	return nullptr;
+}
+
 #include "game_sv_mp.h"
 void CActor::UpdateCL()
 {
@@ -2030,7 +2045,7 @@ void CActor::UpdateCL()
 			}
 			else if (m_pUsableObject && m_pUsableObject->tip_text())
 			{
-				m_sDefaultObjAction = g_pStringTable->translate( m_pUsableObject->tip_text() );
+				m_sDefaultObjAction = m_pUsableObject->tip_text();
 			}
 			else
 			{
@@ -2134,20 +2149,11 @@ void CActor::UpdateCL()
 		Params.ItemCfgHudRainDropsAvailable = false;
 		Params.GlassType = VisorGlassType::Flat;
 		Params.VisorItemId = u16(-1);
+		Params.HideVisorForCamera = !m_holder && Cameras().HasAppliedAbsoluteEffector();
 
 		if (g_Alive() && cam_active == eacFirstEye)
 		{
-			CArmorBase* GlassArmor = nullptr;
-			if (CHelmet* Helmet = GetHelmet(); Helmet && Helmet->GlassPresent)
-			{
-				GlassArmor = Helmet;
-			}
-			else if (CCustomOutfit* Outfit = GetOutfit(); Outfit && Outfit->GlassPresent)
-			{
-				GlassArmor = Outfit;
-			}
-
-			if (GlassArmor)
+			if (CArmorBase* GlassArmor = GetVisorArmor())
 			{
 				Params.HelmetCondition = GlassArmor->GetCondition();
 				Params.ItemCfgHudGasMaskAvailable = GlassArmor->IsHudGasMaskAvailable();
@@ -2174,12 +2180,6 @@ void CActor::UpdateCL()
 		if (HudAnimator()->BurnAnimator()->IsActive())
 		{
 			conditions().ChangeBleedingCustom(HudAnimator()->BurnAnimator()->m_burn_restore * dt, (1 << ALife::eHitTypeBurn));
-
-			if (m_need_fire_particle)
-			{
-				HudAnimator()->BurnAnimator()->StartFlameParticle();
-				m_need_fire_particle = false;
-			}
 		}
 		else 
 		{
