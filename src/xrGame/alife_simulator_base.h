@@ -30,10 +30,42 @@ class CSE_ALifeObject;
 class CSE_ALifeDynamicObject;
 class CSE_ALifeGroupAbstract;
 class CSE_ALifeCreatureAbstract;
+class CSE_ALifeOnlineOfflineGroup;
+namespace luabind { template<class T> class functor; }
 
 class CALifeSimulatorBase : 
 	public IPureDestroyableObject
 {
+private:
+	struct SmartSquadDraft
+	{
+		// Objects are in parent-before-child order. A slot is committed after supplies finish.
+		xr_vector<CSE_ALifeDynamicObject*> objects;
+		xr_vector<u16> members;
+		bool interrupted = false;
+	};
+	xr_map<u16, SmartSquadDraft> smartSquads;
+	SmartSquadDraft* preparingSquad = nullptr;
+	CSE_ALifeDynamicObject* preparingOwner = nullptr;
+	CSE_ALifeDynamicObject* notifyingPreparedObject = nullptr;
+	bool readingSmartSquad = false;
+	bool publishingSmartSquad = false;
+	CSE_Abstract* SpawnItemInternal(const char* section, const Fvector& position, u32 levelVertex,
+		GameGraph::_GRAPH_ID gameVertex, u16 parent, bool registration, SmartSquadDraft* draft);
+public:
+	bool IsPublishingSmartSquad() const { return publishingSmartSquad || preparingSquad; }
+	bool IsReadingSmartSquad() const { return readingSmartSquad; }
+	bool HasPreparedSupplies(const CSE_ALifeDynamicObject* object) const { return notifyingPreparedObject == object; }
+	CSE_ALifeOnlineOfflineGroup* SmartSquadDraftGroup(u16 smart) const;
+	u16 SmartSquadMemberId(u16 smart, u32 slot) const;
+	CSE_ALifeOnlineOfflineGroup* BeginSmartSquad(u16 smart, const char* section);
+	u16 PrepareSmartMember(u16 smart, u32 slot, const char* section, const Fvector& position,
+		u32 levelVertex, GameGraph::_GRAPH_ID gameVertex);
+	bool PublishSmartSquad(u16 smart, u32 expected, const luabind::functor<void>& complete);
+	void CancelSmartSquad(u16 smart);
+	void SaveSmartSquads(IWriter& stream) const;
+	void LoadSmartSquads(IReader& stream);
+
 protected:
 	xrServer									*m_server;
 	CALifeSimulatorHeader						*m_header;
@@ -99,7 +131,7 @@ protected:
 	virtual void								setup_simulator				(CSE_ALifeObject *object) = 0;
 
 public:
-			void								register_object				(CSE_ALifeDynamicObject	*object, bool add_object = false);
+			void								register_object				(CSE_ALifeDynamicObject	*object, bool add_object = false, bool notify = true);
 			void								unregister_object			(CSE_ALifeDynamicObject *object, bool alife_query = true);
 			void								release						(CSE_Abstract			*object, bool alife_query = true);
 			void								create						(CSE_ALifeDynamicObject	*&object, CSE_ALifeDynamicObject *spawn_object,	const ALife::_SPAWN_ID &spawn_id);

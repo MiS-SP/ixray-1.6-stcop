@@ -341,7 +341,7 @@ bool CLevel::ShouldDeferOfflineWorldCommand() const
 {
 	const auto* Alife = ai().get_alife();
 	return psNET_direct_connect && Alife &&
-		(Alife->HasDeferredOfflineClientRemoval() || !DeferredOfflineWorldCommands.empty());
+		(Alife->HasDeferredOfflineClientRemoval() || Alife->IsPublishingSmartSquad() || !DeferredOfflineWorldCommands.empty());
 }
 
 bool CLevel::DeferOfflineSave(const char* Arguments)
@@ -380,7 +380,7 @@ bool CLevel::DeferOfflineLoadLatest()
 			return Request.Kind == DeferredOfflineCommandKind::Save || Request.PacketType == M_SAVE_GAME;
 		});
 	const bool PreviewActive = IsGameSaveScreenshotActive();
-	if (!SaveQueued && !PreviewActive)
+	if (!Alife->IsPublishingSmartSquad() && !SaveQueued && !PreviewActive)
 	{
 		return false;
 	}
@@ -391,7 +391,7 @@ bool CLevel::DeferOfflineLoadLatest()
 bool CLevel::DeferOfflineNamedLoad(const char* Name)
 {
 	const auto* Alife = ai().get_alife();
-	if (!psNET_direct_connect || !Alife || !HasPendingGameSaveScreenshots())
+	if (!psNET_direct_connect || !Alife || (!HasPendingGameSaveScreenshots() && !Alife->IsPublishingSmartSquad()))
 	{
 		return false;
 	}
@@ -441,7 +441,7 @@ void CLevel::DispatchDeferredOfflineWorldCommands()
 		const auto& Pending = DeferredOfflineWorldCommands.front();
 		const bool IsReset = Pending.Kind == DeferredOfflineCommandKind::LoadNamed ||
 			Pending.PacketType == M_LOAD_GAME || Pending.PacketType == M_RELOAD_GAME;
-		if (!IsReset && Alife->HasDeferredOfflineClientRemoval())
+		if (Alife->IsPublishingSmartSquad() || (!IsReset && Alife->HasDeferredOfflineClientRemoval()))
 		{
 			return;
 		}
@@ -517,8 +517,10 @@ void CLevel::Send(NET_Packet& P, u32 dwFlags, u32 dwTimeout)
 			CopyMemory(&Message, P.B.data, sizeof(Message));
 			const bool IsReset = Message == M_LOAD_GAME || Message == M_RELOAD_GAME;
 			const bool IsLevelChange = Message == M_CHANGE_LEVEL;
+			const auto* Alife = IsReset ? ai().get_alife() : nullptr;
 			if (((Message == M_SAVE_GAME || IsLevelChange) && ShouldDeferOfflineWorldCommand()) ||
-				((IsReset || IsLevelChange) && HasPendingGameSaveScreenshots()))
+				((IsReset || IsLevelChange) && HasPendingGameSaveScreenshots()) ||
+				(IsReset && Alife && Alife->IsPublishingSmartSquad()))
 			{
 				if (IsReset)
 				{

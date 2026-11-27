@@ -146,6 +146,7 @@ xr_string CALifeStorageManager::save(const char* save_name_no_check, bool update
 		time_manager().save(stream);
 		spawns().save(stream);
 		objects().save(stream);
+		SaveSmartSquads(stream);
 		registry().save(stream);
 
 		source_count = stream.tell();
@@ -210,6 +211,7 @@ void CALifeStorageManager::load(void* buffer, const u32& buffer_size, const char
 	spawns().load(source, file_name);
 	graph().on_load();
 	objects().load(source);
+	LoadSmartSquads(source);
 
 	VERIFY(can_register_objects());
 	can_register_objects(false);

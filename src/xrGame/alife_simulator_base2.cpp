@@ -17,10 +17,11 @@
 #include "alife_schedule_registry.h"
 #include "alife_smart_terrain_registry.h"
 #include "alife_group_registry.h"
+#include "../xrScripts/script_engine.h"
 
 using namespace ALife;
 
-void CALifeSimulatorBase::register_object	(CSE_ALifeDynamicObject *object, bool add_object)
+void CALifeSimulatorBase::register_object	(CSE_ALifeDynamicObject *object, bool add_object, bool notify)
 {
 	object->on_before_register			();
 
@@ -50,12 +51,19 @@ void CALifeSimulatorBase::register_object	(CSE_ALifeDynamicObject *object, bool 
 		II->attach						(item,true,false);
 	}
 
-	if (can_register_objects())
+	if (notify && can_register_objects())
 		object->on_register				();
 }
 
 void CALifeSimulatorBase::unregister_object	(CSE_ALifeDynamicObject *object, bool alife_query)
 {
+	if (!smartSquads.empty() && smartSquads.contains(object->ID))
+	{
+		CancelSmartSquad(object->ID);
+		luabind::functor<void> released;
+		if (ai().script_engine().functor("sgm_respawn.on_smart_owner_release", released))
+			released(object->ID);
+	}
 	object->on_unregister				();
 
 	CSE_ALifeInventoryItem				*item = smart_cast<CSE_ALifeInventoryItem*>(object);

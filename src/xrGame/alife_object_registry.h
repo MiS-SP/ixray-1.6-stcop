@@ -36,6 +36,7 @@ private:
 			void					save					(IWriter &memory_stream, CSE_ALifeDynamicObject *object, u32 &object_count);
 
 public:
+	static void WriteObjectRecord(IWriter& stream, CSE_ALifeDynamicObject* object);
 	static	CSE_ALifeDynamicObject	*get_object				(IReader &file_stream);
 
 public:
