@@ -68,11 +68,12 @@ void XRay::Engine::GameThread()
 		PROF_EVENT("seqFrameMT");
 		Device.seqFrameMT.Process<&pureFrame::OnFrame>();
 	}
-	PROF_STOP_THREAD();
-	Platform::SetThreadName("X-Ray Empty Task");
-
 	if (g_pGamePersistent != nullptr)
 	{
+		PROF_EVENT("Game: Framework OnFrameMT");
 		g_pGamePersistent->OnFrameMT();
 	}
+
+	PROF_STOP_THREAD();
+	Platform::SetThreadName("X-Ray Empty Task");
 }

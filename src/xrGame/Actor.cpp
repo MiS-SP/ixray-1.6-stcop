@@ -2165,6 +2165,7 @@ void CActor::UpdateCL()
 
 	if (HudAnimator())
 	{
+		PROF_EVENT("Actor: Update HUD animator");
 		HudAnimator()->Update();
 	}
 	
