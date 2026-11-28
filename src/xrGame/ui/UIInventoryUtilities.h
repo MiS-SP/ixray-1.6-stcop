@@ -95,7 +95,7 @@ struct ConditionDisplayParams
 	int portionCurrent;
 	int portionMax;
 	bool hideBackground;
-	float GradientPosition = -1.0f;
+	bool disableGradient;
 };
 
 const shared_str GetGameDateAsString(EDatePrecision datePrec, char dateSeparator = ',');

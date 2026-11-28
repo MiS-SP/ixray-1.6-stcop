@@ -122,28 +122,21 @@ void CEngineApp::OnEvent(EVENT E, u64 P1, u64 P2)
 	}
 	else if (E == g_pEventManager->eDisconnect)
 	{
-		const bool HadLevel = g_pGameLevel != nullptr;
-		if (HadLevel)
+		if (g_pGameLevel)
 		{
 			Console->Hide();
 			g_pGameLevel->net_Stop();
 			DEL_INSTANCE(g_pGameLevel);
 			Console->Show();
-		}
-		const bool ReturnToMenu = HadLevel && !g_pEventManager->Event.Peek("KERNEL:quit") && !g_pEventManager->Event.Peek("KERNEL:start");
-		if (ReturnToMenu)
-		{
-			Console->Execute("main_menu off");
-		}
 
+			if ((false == g_pEventManager->Event.Peek("KERNEL:quit")) && (false == g_pEventManager->Event.Peek("KERNEL:start")))
+			{
+				Console->Execute("main_menu off");
+				Console->Execute("main_menu on");
+			}
+		}
 		R_ASSERT(0 != g_pGamePersistent);
 		g_pGamePersistent->Disconnect();
-
-		// Disconnect stops all emitters, so open the menu after sound cleanup.
-		if (ReturnToMenu)
-		{
-			Console->Execute("main_menu on");
-		}
 	}
 	else if (E == g_pEventManager->eConsole)
 	{

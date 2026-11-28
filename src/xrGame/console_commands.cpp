@@ -2478,24 +2478,17 @@ public:
 
 	void Execute(const char*) override
 	{
-		const bool InGame = g_pGameLevel && IsGameTypeSingle() && Actor() && ai().get_alife() && Level().m_upgrade_manager;
-		CUIGameCustom* GameUI = InGame ? CurrentGameUI() : nullptr;
-		if (!GameUI)
+		if (!g_pGameLevel || !IsGameTypeSingle() || !Actor() || !ai().get_alife() || !Level().m_upgrade_manager || !CurrentGameUI())
 		{
 			Msg("! Self Mechanic requires a loaded single-player game.");
 			return;
 		}
-		CUIActorMenuBase* Inventory = GameUI->GetActiveInventoryWindow();
-		if (Inventory && Inventory->GetMenuMode() == mmInventory && GameUI->TopInputReceiver() == Inventory)
-		{
-			Inventory->HideDialog();
-		}
-		if (GameUI->TopInputReceiver())
+		if (CurrentGameUI()->TopInputReceiver())
 		{
 			Msg("! Close the current game dialog before opening Self Mechanic.");
 			return;
 		}
-		GameUI->StartUpgrade(Actor(), nullptr, true);
+		CurrentGameUI()->StartUpgrade(Actor(), nullptr, true);
 	}
 };
 #endif
