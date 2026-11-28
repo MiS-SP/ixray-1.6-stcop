@@ -279,9 +279,9 @@ void CArmorBase::load(IReader& packet)
 	IAntigas::UpdateState();
 }
 
-EEngineExternalBalance CArmorBase::GetArmorBalance() const
+EEngineExternalBalance CArmorBase::GetArmorBalance(ALife::EHitType HitType) const
 {
-	const EEngineExternalBalance Balance = EngineExternal().GetBalanceMode();
+	const EEngineExternalBalance Balance = EngineBalance::ResolveHybrid(EngineExternal().GetBalanceMode(), HitType == ALife::eHitTypeFireWound);
 	if (Balance != EEngineExternalBalance::Auto)
 	{
 		return Balance;
@@ -302,7 +302,7 @@ float CArmorBase::HitThroughArmor(float hit_power, u16 element, float ap, bool& 
 {
 	float NewHitPower = hit_power;
 
-	switch (GetArmorBalance())
+	switch (GetArmorBalance(hit_type))
 	{
 	default:
 	case EEngineExternalBalance::CallOfPripyat:
@@ -455,7 +455,7 @@ float CArmorBase::GetHitTypeProtection(ALife::EHitType hit_type, u16 element)
 	float base = m_HitTypeProtection[hit_type] * GetCondition();
 	float bone = element == u16(-1) ? 1.0f : m_boneProtection->getBoneProtection(element);
 
-	if (GetArmorBalance() == EEngineExternalBalance::ShadowOfChernobyl)
+	if (GetArmorBalance(hit_type) == EEngineExternalBalance::ShadowOfChernobyl)
 		return 1.0f - base * bone; // SOC
 
 	return base * bone; // CS/COP
