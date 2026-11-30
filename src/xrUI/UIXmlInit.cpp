@@ -179,6 +179,23 @@ bool CUIXmlInit::InitStatic(CUIXml& xml_doc, const char* path, int index, CUISta
 	InitTexture			(xml_doc, path, index, pWnd, fatal);
 	InitTextureOffset	(xml_doc,path,index,pWnd);
 
+	xr_strconcat(buf, path, ":texture");
+	if (xml_doc.NavigateToNode(buf, index))
+	{
+		const char* GradientMode = xml_doc.ReadAttrib(buf, index, "gradient", nullptr);
+		if (GradientMode && GradientMode[0])
+		{
+			const auto ReadFactor = [&](const char* StartKey, const char* EndKey)
+			{
+				const int Start = std::max(1, xml_doc.ReadAttribInt(buf, index, StartKey, 255));
+				return float(xml_doc.ReadAttribInt(buf, index, EndKey, Start)) / float(Start);
+			};
+			Fvector Factor;
+			Factor.set(ReadFactor("r", "gradient_r"), ReadFactor("g", "gradient_g"), ReadFactor("b", "gradient_b"));
+			pWnd->GetStaticItem()->SetGradient(true, Factor, GradientMode[0] == 'v' || GradientMode[0] == 'V');
+		}
+	}
+
 	{
 		SUIOutlineParams rootShadow;
 		ReadShadowsNode(xml_doc, path, index, rootShadow);
@@ -197,6 +214,13 @@ bool CUIXmlInit::InitStatic(CUIXml& xml_doc, const char* path, int index, CUISta
 
 	int flag = xml_doc.ReadAttribInt(path, index, "heading", 0);
 	pWnd->EnableHeading( (flag)?true:false);
+
+	const float HeadingOrbit = xml_doc.ReadAttribFlt(path, index, "heading_orbit", 0.0f);
+	if (!fis_zero(HeadingOrbit))
+	{
+		const Fvector2 OrbitSize = pWnd->GetWndSize();
+		pWnd->SetHeadingPivot(Fvector2().set(OrbitSize.x * 0.5f, OrbitSize.y * 0.5f + HeadingOrbit), Fvector2().set(0.0f, -HeadingOrbit), false);
+	}
 
 	float heading_angle = xml_doc.ReadAttribFlt(path, index, "heading_angle", 0.0f);
 	if ( !fis_zero( heading_angle ) )
@@ -290,6 +314,7 @@ bool CUIXmlInit::InitCheck(CUIXml& xml_doc, const char* path, int index, CUIChec
 	xr_strconcat(buf, path, ":texture");
 	const char* texture = xml_doc.Read(buf, index, "ui_checker");
 
+	pWnd->m_frameline_mode = (CUI3tButton::EFrameMode)xml_doc.ReadAttribInt(path, index, "frame_mode", 0);
 	pWnd->InitCheckButton(pWnd->GetWndPos(),pWnd->GetWndSize(),texture);
 
 	u32 color;

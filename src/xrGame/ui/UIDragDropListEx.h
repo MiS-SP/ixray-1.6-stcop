@@ -49,6 +49,7 @@ private:
 	Ivector2				m_virtual_cells_alignment;
 	bool					m_bConditionProgBarVisible;
 	u32						m_contentGeneration = 1;
+	bool TryResizeItem(CUICellItem* Item, const Ivector2& Size, bool ResizeIcon);
 protected:
 	CUICellItem*			m_selected_item;
 	CUICellContainer*		m_container;
@@ -93,6 +94,7 @@ public:
 
 			bool			HasCells			() const;
 	bool TryResizeItem(CUICellItem* Item, const Ivector2& Size);
+	void UpdateItemIconWidth(CUICellItem* Item, float WidthInCells);
 	const	Ivector2&		CellsCapacity		();
 			void			SetCellsCapacity	(const Ivector2 c);
 			void			SetStartCellsCapacity(const Ivector2 c){m_orig_cell_capacity=c;SetCellsCapacity(c);};
@@ -122,6 +124,7 @@ public:
 			void			SetAlwaysShowScroll	(bool b);
 			bool			GetVirtualCells		();
 			void			SetVirtualCells		(bool b);
+			void			SetStrictOrder		(bool b)								{StrictOrder = b;}
 
 			bool			GetConditionProgBarVisibility() {return m_bConditionProgBarVisible;};
 			void			SetConditionProgBarVisibility(bool b) {m_bConditionProgBarVisible = b;};
@@ -173,6 +176,10 @@ public:
 				void		UpdateSelector		();
 	virtual CUIWindow* ui_cast_window() { return this; }
 	virtual CUIOutfitDragDropList* ui_cast_outfit_dragdrop_list() { return nullptr; }
+
+private:
+	bool						StrictOrder = false;
+	Ivector2					OrderCursor = {};
 };
 
 class CUICellContainer final :public CUIWindow
@@ -234,8 +241,10 @@ protected:
 				Ivector2		TopVisibleCell		();
 				Ivector2		GetItemPos			(CUICellItem* itm);
 				Ivector2		FindFreeCell		(const Ivector2& size);
+				Ivector2		FindFreeCellFrom	(const Ivector2& size, const Ivector2& start);
 				bool			HasFreeSpace		(const Ivector2& size);
-				bool			IsRoomFree			(const Ivector2& pos, const Ivector2& size);
+	bool TryFindFreeCell(const Ivector2& Size, Ivector2& Position, const CUICellItem* IgnoredItem = nullptr);
+	bool IsRoomFree(const Ivector2& Position, const Ivector2& Size, const CUICellItem* IgnoredItem = nullptr);
 				
 				bool			AddSimilar			(CUICellItem* itm);
 				CUICellItem*	FindSimilar			(CUICellItem* itm);

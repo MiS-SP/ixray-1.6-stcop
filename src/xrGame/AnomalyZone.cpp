@@ -5,6 +5,7 @@
 #include "Hit.h"
 #include "PHDestroyable.h"
 #include "Actor.h"
+#include "EncyclopediaCatalog.h"
 #include "xrServer_Objects_ALife_Monsters.h"
 #include "../xrEngine/LightAnimLibrary.h"
 #include "Level.h"
@@ -207,11 +208,15 @@ void CAnomalyZone::Load(const char* section)
 	if(pSettings->line_exist(section,"hit_big_particles")) 
 		m_sHitParticlesBig = pSettings->r_string(section,"hit_big_particles");
 
-	if(pSettings->line_exist(section,"idle_small_particles")) 
-		m_sIdleObjectParticlesBig = pSettings->r_string(section,"idle_big_particles");
+	if (pSettings->line_exist(section, "idle_big_particles"))
+	{
+		m_sIdleObjectParticlesBig = pSettings->r_string(section, "idle_big_particles");
+	}
 	
-	if(pSettings->line_exist(section,"idle_big_particles")) 
-		m_sIdleObjectParticlesSmall = pSettings->r_string(section,"idle_small_particles");
+	if (pSettings->line_exist(section, "idle_small_particles"))
+	{
+		m_sIdleObjectParticlesSmall = pSettings->r_string(section, "idle_small_particles");
+	}
 	
 	if(pSettings->line_exist(section,"idle_particles_dont_stop"))
 		m_zone_flags.set(eIdleObjectParticlesDontStop, pSettings->r_bool(section,"idle_particles_dont_stop"));
@@ -348,8 +353,15 @@ void CAnomalyZone::Load(const char* section)
 
 	bool use = !!READ_IF_EXISTS(pSettings, r_bool, section, "use_secondary_hit", false);
 	m_zone_flags.set(eUseSecondaryHit, use);
-	if(use)
-		m_fSecondaryHitPower	= pSettings->r_float(section,"secondary_hit_power");
+	if (use)
+	{
+		m_fSecondaryHitPower = pSettings->r_float(section, "secondary_hit_power");
+		SecondaryHitType = m_eHitTypeBlowout;
+		if (pSettings->line_exist(section, "secondary_hit_type"))
+		{
+			SecondaryHitType = ALife::g_tfString2HitType(pSettings->r_string(section, "secondary_hit_type"));
+		}
+	}
 
 	m_ef_anomaly_type			= pSettings->r_u32(section,"ef_anomaly_type");
 	m_ef_weapon_type			= pSettings->r_u32(section,"ef_weapon_type");
@@ -1813,6 +1825,10 @@ void CAnomalyZone::net_Relcase(CObject* O)
 
 void CAnomalyZone::enter_Zone(SZoneObjectInfo& io)
 {
+	if (io.object && Actor() && io.object->ID() == Actor()->ID())
+	{
+		EncyclopediaCatalog::OnClassEncountered(cNameSect().c_str());
+	}
 	if(m_zone_flags.test(eAffectPickDOF) && Level().CurrentEntity())
 	{
 		if(io.object->ID()==Level().CurrentEntity()->ID())

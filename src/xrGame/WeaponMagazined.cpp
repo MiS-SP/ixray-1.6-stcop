@@ -203,6 +203,7 @@ void CWeaponMagazined::LoadSounds(const char* section)
 	}
 
 	m_sounds.LoadSound(section, "snd_empty", "sndEmptyClick", true, m_eSoundEmptyClick);
+	m_sounds.LoadSound(section, "snd_jammed_click", "sndJammedClick", true, m_eSoundEmptyClick);
 	m_sounds.LoadSound(section, "snd_reload", "sndReload", true, m_eSoundReload);
 
 	if (SoundExist(section, "snd_reload_empty"))
@@ -279,14 +280,14 @@ void CWeaponMagazined::LoadSounds(const char* section)
 		m_sounds.LoadSound(section, "snd_changefiremode", "sndChangeFiremode", true, m_eSoundEmptyClick);
 	}
 
-	if (SoundExist(section, "snd_laser_on"))
+	if (SoundExist(section, "snd_laser_on") && SoundExist(section, "snd_laser_off"))
 	{
 		m_eSoundsFlags.set(ESoundsFlags::sf_laser, true);
 		m_sounds.LoadSound(section, "snd_laser_on", "sndLaserOn", true, m_eSoundEmptyClick);
 		m_sounds.LoadSound(section, "snd_laser_off", "sndLaserOff", true, m_eSoundEmptyClick);
 	}
 
-	if (SoundExist(section, "snd_torch_on"))
+	if (SoundExist(section, "snd_torch_on") && SoundExist(section, "snd_torch_off"))
 	{
 		m_eSoundsFlags.set(ESoundsFlags::sf_tacticaltorch, true);
 		m_sounds.LoadSound(section, "snd_torch_on", "sndTorchOn", true, m_eSoundEmptyClick);
@@ -541,7 +542,7 @@ void CWeaponMagazined::LoadSounds(const char* section)
 		m_sounds.LoadSound(section, "snd_bore_misfire", "sndBoreMis", false, m_eSoundHide);
 	}
 
-	if (SoundExist(section, "snd_safemode_in"))
+	if (SoundExist(section, "snd_safemode_in") && SoundExist(section, "snd_safemode_out"))
 	{
 		m_eSoundsFlags2.set(ESoundsFlags2::sf_safemode_in_out, true);
 		m_sounds.LoadSound(section, "snd_safemode_in", "sndSafemodeIn", false, m_eSoundHide);
@@ -2465,7 +2466,7 @@ void CWeaponMagazined::switch2_Kick()
 void CWeaponMagazined::switch2_MagCheck()
 {
 	SetPending(true);
-	PlaySound("sndMagCheck", get_LastFP());
+	PlaySound(IsGrenadeMode() ? "sndMagCheckG" : "sndMagCheck", get_LastFP());
 	const shared_str anim = IsGrenadeMode() ? (AmmoElapsed.MagazineElapsed == 0 ? "anm_grenade_empty_inspect" : "anm_grenade_inspect") : "anm_magazine_inspect";
 	PlayHUDMotion(SetCurrentStateAnimation(anim), EHudMixType::eMixAll, eMagCheck);
 }
@@ -3412,7 +3413,15 @@ shared_str CWeaponMagazined::SetCurrentAimAnimation()
 		}
 	}
 
-	return SetCurrentStateAnimation(anim);
+	const shared_str AimAnim = SetCurrentStateAnimation(anim);
+	const bool Empty = m_bAmmoInChamber ? iAmmoChamberElapsed == 0 : AmmoElapsed.MagazineElapsed == 0;
+	if (Empty && !IsMisfire() && !strstr(AimAnim.c_str(), "_empty") && HudAnimationExist("anm_empty"))
+	{
+		// SoC pistols define `anim_empty` with locked slide instead of `anm_idle_aim_empty`.
+		return "anm_empty";
+	}
+
+	return AimAnim;
 }
 
 void CWeaponMagazined::PlayAnimAim()
@@ -3521,8 +3530,15 @@ shared_str CWeaponMagazined::SetCurrentShootAnimation()
 		}
 		else if (last)
 		{
-			AddSuffixName(anim, "_last");
-			AddSuffixName(anim, "_l");
+			if (!AddSuffixName(anim, "_last") && !AddSuffixName(anim, "_l") && xr_strcmp(anim, "anm_shot_l") != 0 && HudAnimationExist("anm_shot_last"))
+			{
+				// SoC weapon HUDs map `anim_shot_last` to `anm_shot_last` alongside `anm_shoot`.
+				anim = "anm_shot_last";
+				if (IsZoomed())
+				{
+					AddSuffixName(anim, "_aim");
+				}
+			}
 		}
 
 		if (m_bJustAfterReload)
@@ -3978,7 +3994,7 @@ bool CWeaponMagazined::install_upgrade_impl(const char* section, bool test)
 		if (result2 && !test)
 		{
 			m_eSoundsShotFlags.set(ESoundsShotFlags::ssf_shoot_last_sil, true);
-			m_layered_sounds.LoadSound(section, "snd_silencer_shot_last", "sndSilencerShotLast", false, m_eSoundShot);
+			m_layered_sounds.LoadSound(section, "snd_silencer_shot_last", "sndSilencerShotLast", false, m_eSoundShot, st_Shooting);
 		}
 		result |= result2;
 
@@ -3986,7 +4002,7 @@ bool CWeaponMagazined::install_upgrade_impl(const char* section, bool test)
 		if (result2 && !test)
 		{
 			m_eSoundsShotFlags.set(ESoundsShotFlags::ssf_shoot_actor_last_sil, true);
-			m_layered_sounds.LoadSound(section, "snd_silencer_shot_last_actor", "sndSilencerShotLastActor", false, m_eSoundShot);
+			m_layered_sounds.LoadSound(section, "snd_silencer_shot_last_actor", "sndSilencerShotLastActor", false, m_eSoundShot, st_Shooting);
 		}
 		result |= result2;
 	}

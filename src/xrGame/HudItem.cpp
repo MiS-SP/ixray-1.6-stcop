@@ -132,14 +132,14 @@ void CHudItem::LoadSounds(const char* section)
 		m_sounds.LoadSound(section, "snd_switch_device", "sndSwitchDevice", false);
 	}
 
-	if (SoundExist(section, "snd_headlamp_on"))
+	if (SoundExist(section, "snd_headlamp_on") && SoundExist(section, "snd_headlamp_off"))
 	{
 		m_eSoundsFlags.set(ESoundsFlags::sf_headlamp, true);
 		m_sounds.LoadSound(section, "snd_headlamp_on", "sndHeadlampOn", false);
 		m_sounds.LoadSound(section, "snd_headlamp_off", "sndHeadlampOff", false);
 	}
 
-	if (SoundExist(section, "snd_nv_on"))
+	if (SoundExist(section, "snd_nv_on") && SoundExist(section, "snd_nv_off"))
 	{
 		m_eSoundsFlags.set(ESoundsFlags::sf_nv, true);
 		m_sounds.LoadSound(section, "snd_nv_on", "sndNVOn", false);
@@ -1079,45 +1079,6 @@ void CHudItem::PlaySoundIfExist(const char* alias, const Fvector& position, bool
 	if (SndIter != nullptr)
 	{
 		m_sounds.PlaySound(SndIter, position, object().H_Root(), GetHUDSoundMode(), false, allowOverlap, u8(-1));
-	}
-}
-
-void CHudItem::SetModelBoneStatus(const char* bone, bool show)
-{
-	if (HudItemData())
-	{
-		HudItemData()->set_bone_visible(bone, show, true);
-	}
-
-	if (IKinematics* pWeaponVisual = m_object ? m_object->Visual()->dcast_PKinematics() : NULL)
-	{
-		if (auto BoneID = pWeaponVisual->LL_BoneID(bone); BoneID != BI_NONE)
-		{
-			pWeaponVisual->LL_SetBoneVisible(BoneID, show, false);
-		}
-	}
-}
-
-void CHudItem::SetMultipleBonesStatus(const char* section, const char* line, bool show)
-{
-	if (!pSettings->section_exist(section))
-	{
-		return;
-	}
-
-	if (pSettings->line_exist(section, line))
-	{
-		const char*	S = pSettings->r_string(section, line);
-		if (S && S[0])
-		{
-			string128 _Item = {};
-			int count = _GetItemCount(S);
-			for (int it = 0; it < count; ++it)
-			{
-				_GetItem(S, it, _Item);
-				SetModelBoneStatus(_Item, show);
-			}
-		}
 	}
 }
 
