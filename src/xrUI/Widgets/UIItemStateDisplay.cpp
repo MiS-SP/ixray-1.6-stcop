@@ -31,13 +31,14 @@ CUIItemStateDisplay::~CUIItemStateDisplay()
 	_progressBar = nullptr;
 	_percentBackground = nullptr;
 	_percentText = nullptr;
+	Indicator = nullptr;
 }
 
 void CUIItemStateDisplay::SetState(float state)
 {
 	_value = state;
 	_hasPortionData = false;
-	if (_mode == EDisplayMode::Percent)
+	if (_mode != EDisplayMode::Bar)
 	{
 		clamp(_value, 0.0f, 1.0f);
 	}
@@ -50,10 +51,15 @@ void CUIItemStateDisplay::SetState(float state)
 	{
 		updatePercentText();
 	}
+	else if (_mode == EDisplayMode::Indicator)
+	{
+		updateIndicator();
+	}
 }
 
 void CUIItemStateDisplay::SetGradientPosition(float Position)
 {
+	PortionGradientPosition = Position;
 	if (_progressBar)
 	{
 		_progressBar->SetGradientPosition(Position);
@@ -142,20 +148,14 @@ void CUIItemStateDisplay::updatePercentText()
 	if (_useTextColor)
 	{
 		Fcolor currentColor;
-		if (_useTextGradient)
+		const bool ShowsPortions = _hasPortionData && _percentFormat == EPercentFormat::Portion && _portionMax > 1;
+		if (ShowsPortions && !UsePortionGradient)
 		{
-			if (_useMiddleTextColor)
-			{
-				currentColor.lerp(_minTextColor, _middleTextColor, _maxTextColor, _value);
-			}
-			else
-			{
-				currentColor.lerp(_minTextColor, _maxTextColor, _value);
-			}
+			currentColor.set(1.0f, 1.0f, 1.0f, 1.0f);
 		}
 		else
 		{
-			currentColor = _maxTextColor;
+			currentColor = evaluateStateColor(ShowsPortions ? PortionGradientPosition : _value);
 		}
 
 		CUILines* lines = _percentText->TextItemControl();
@@ -163,6 +163,40 @@ void CUIItemStateDisplay::updatePercentText()
 		{
 			lines->SetTextColor(currentColor.get());
 		}
+	}
+}
+
+Fcolor CUIItemStateDisplay::evaluateStateColor(float Position) const
+{
+	Fcolor Result = _maxTextColor;
+	if (_useTextGradient)
+	{
+		if (_useMiddleTextColor)
+		{
+			Result.lerp(_minTextColor, _middleTextColor, _maxTextColor, Position);
+		}
+		else
+		{
+			Result.lerp(_minTextColor, _maxTextColor, Position);
+		}
+	}
+	return Result;
+}
+
+void CUIItemStateDisplay::updateIndicator()
+{
+	if (!Indicator)
+	{
+		return;
+	}
+
+	float Position = PortionGradientPosition >= 0.0f ? PortionGradientPosition : _value;
+	clamp(Position, 0.0f, 1.0f);
+
+	IndicatorVisible = Position < IndicatorShowBelow;
+	if (_useTextColor)
+	{
+		Indicator->SetTextureColor(evaluateStateColor(Position).get());
 	}
 }
 
@@ -191,6 +225,13 @@ void CUIItemStateDisplay::Draw()
 		}
 		return;
 	}
+
+	if (_mode == EDisplayMode::Indicator && Indicator && IndicatorVisible)
+	{
+		UI().PushScissor(rect);
+		Indicator->Draw();
+		UI().PopScissor();
+	}
 }
 
 void CUIItemStateDisplay::Update()
@@ -199,5 +240,9 @@ void CUIItemStateDisplay::Update()
 	if (_mode == EDisplayMode::Bar && _progressBar)
 	{
 		_progressBar->Update();
+	}
+	else if (_mode == EDisplayMode::Indicator && Indicator)
+	{
+		Indicator->Update();
 	}
 }

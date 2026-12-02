@@ -15,6 +15,7 @@ public:
 	{
 		Bar,
 		Percent,
+		Indicator,
 		Count
 	};
 
@@ -69,10 +70,18 @@ protected:
 	bool _useTextColor;
 	bool _useMiddleTextColor;
 	bool _useTextGradient;
+	bool UsePortionGradient = false;
+	float PortionGradientPosition = -1.0f;
 	Fcolor _minTextColor;
 	Fcolor _middleTextColor;
 	Fcolor _maxTextColor;
 
+	CUIStatic* Indicator = nullptr;
+	float IndicatorShowBelow = 2.0f;
+	bool IndicatorVisible = false;
+
 private:
 	void updatePercentText();
+	void updateIndicator();
+	Fcolor evaluateStateColor(float Position) const;
 };

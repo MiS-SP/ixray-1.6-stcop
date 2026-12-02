@@ -62,6 +62,14 @@
 
 namespace
 {
+constexpr EGameActions ControllerBlockedActions[] =
+{
+	kWPN_1, kWPN_2, kWPN_3, kWPN_4, kWPN_5, kWPN_6, kWPN_7,
+	kDROP, kUSE, kQUICK_USE_1, kQUICK_USE_2, kQUICK_USE_3, kQUICK_USE_4,
+	kUSE_BANDAGE, kUSE_MEDKIT, kINVENTORY, kACTIVE_JOBS, kMAP, kCONTACTS,
+	kQUICK_BOLT, kQUICK_GRENADE
+};
+
 bool IsMedkitSection(const shared_str& section)
 {
 	return section == "medkit"
@@ -186,9 +194,7 @@ CActor::CActor() : CEntityAlive(),current_ik_cam_shift(0)
 	//разрешить использование пояса в inventory
 	inventory().SetBeltUseful(true);
 
-	m_pPersonWeLookingAt	= nullptr;
-	m_pVehicleWeLookingAt	= nullptr;
-	m_pObjectWeLookingAt	= nullptr;
+	ClearInteractionTarget();
 	pPickup = new CPickUpManager(this);
 
 	pAutoaim = new CAutoAim();
@@ -199,14 +205,9 @@ CActor::CActor() : CEntityAlive(),current_ik_cam_shift(0)
 
 	SetZoomAimingMode		(false);
 
-	m_sDefaultObjAction		= nullptr;
-
 	m_fSprintFactor			= 4.f;
 
 	//hFriendlyIndicator.create(FVF::F_LIT,RCache.Vertex.Buffer(),RCache.QuadIB);
-
-	m_pUsableObject			= nullptr;
-
 
 	m_anims					= new SActorMotions();
 	m_vehicle_anims			= new SActorVehicleAnims();
@@ -253,8 +254,6 @@ CActor::CActor() : CEntityAlive(),current_ik_cam_shift(0)
 	}
 
 	CreateComponent<THudVertexAssignedPatricles>();
-
-	ReturnInputAfterController();
 
 	LoadCallbackGlobals(m_bIsControllerSuicideSchemeStart, m_sControllerSuicideSchemeStart, "OnControllerSuicideSchemeStart");
 	LoadCallbackGlobals(m_bIsControllerSuicideSelectedByController, m_sControllerSuicideSelectedByController, "OnControllerSuicideSelectedByController");
@@ -306,6 +305,16 @@ THudVertexAssignedPatricles* CActor::GetHudVertexAssignedPatriclesComponent()
 	return GetComponent<THudVertexAssignedPatricles>();
 }
 
+void CActor::ClearInteractionTarget()
+{
+	m_pObjectWeLookingAt = nullptr;
+	m_pUsableObject = nullptr;
+	m_pPersonWeLookingAt = nullptr;
+	m_pVehicleWeLookingAt = nullptr;
+	m_pInvBoxWeLookingAt = nullptr;
+	m_sDefaultObjAction = nullptr;
+}
+
 void CActor::reinit	()
 {
 	character_physics_support()->movement()->CreateCharacter		();
@@ -316,7 +325,7 @@ void CActor::reinit	()
 	character_physics_support()->in_Init		();
 	material().reinit							();
 
-	m_pUsableObject								= nullptr;
+	ClearInteractionTarget();
 	if (!g_dedicated_server)
 		memory().reinit							();
 	
@@ -1476,10 +1485,7 @@ void CActor::Die	(CObject* who)
 		m_DangerSnd.stop		();		
 	}
 
-	if (HudAnimator()->IsAnyAnimatorActive())
-	{
-		HudAnimator()->StopGetAnimator();
-	}
+	HudAnimator()->StopGetAnimator();
 
 	if	(IsGameTypeSingle())
 	{
@@ -1796,11 +1802,6 @@ void CActor::UpdateCL()
 {
 	PROF_EVENT("CActor UpdateCL");
 
-	if (SavedEquipmentFlags != 0)
-	{
-		RestoreSavedEquipment();
-	}
-
 	if (cam_active == eacFirstEye && !psGameFlags.test(rsActorShadow))
 	{
 		PKinematics(Visual())->CalculateBones();
@@ -1849,9 +1850,7 @@ void CActor::UpdateCL()
 	_last_update_time = ct;
 	clamp(dt, 0u, 1000u);
 
-	static const bool EnableControllerSuicide = EngineExternal()[EEngineExternalGame::EnableSuicideByController];
-
-	if (EnableControllerSuicide)
+	if (HasControllerSuicideEffect())
 	{
 		UpdateSuicide(dt);
 	}
@@ -1868,7 +1867,7 @@ void CActor::UpdateCL()
 		_jitter_time_remains = 0;
 	}
 
-	if (EnableControllerSuicide && GetCurrentControllerInputCorrectionParams().Active)
+	if (HasControllerSuicideEffect() && GetCurrentControllerInputCorrectionParams().Active)
 	{
 		ControllerMouseControlParams ContrK = ControllerMouseControl;
 	
@@ -1902,8 +1901,9 @@ void CActor::UpdateCL()
 		{
 			return Item == nullptr || Item->m_model_combined;
 		};
-		const bool HandsInItemModels = (g_player_hud->attached_item(0) != nullptr || g_player_hud->attached_item(1) != nullptr) &&
-			IsCombinedOrEmpty(g_player_hud->attached_item(0)) && IsCombinedOrEmpty(g_player_hud->attached_item(1));
+		const bool HandsEmpty = g_player_hud->attached_item(0) == nullptr && g_player_hud->attached_item(1) == nullptr;
+		const bool HandsInItemModels = !HandsEmpty && IsCombinedOrEmpty(g_player_hud->attached_item(0)) &&
+			IsCombinedOrEmpty(g_player_hud->attached_item(1));
 
 		if (HandsInItemModels)
 		{
@@ -1918,7 +1918,7 @@ void CActor::UpdateCL()
 				g_player_hud->load_default();
 			}
 		}
-		else if (item != nullptr || dev != nullptr)
+		else if (!HandsEmpty)
 		{
 			if (dev != nullptr)
 			{
@@ -1942,7 +1942,7 @@ void CActor::UpdateCL()
 				}
 			}
 		}
-		else if (g_player_hud->attached_item(0) == nullptr && g_player_hud->attached_item(1) == nullptr)
+		else
 		{
 			g_player_hud->m_need_reload = true;
 			if (g_player_hud->NextHUDSect.size() > 0)
@@ -1995,6 +1995,11 @@ void CActor::UpdateCL()
 	}
 
 	UpdateInventoryOwner(Device.dwTimeDelta);
+
+	if (SavedEquipmentFlags != 0)
+	{
+		RestoreSavedEquipment();
+	}
 	
 	float current_fov = currentFOV();
 
@@ -2021,9 +2026,8 @@ void CActor::UpdateCL()
 	if (!input_external_handler_installed() && RQ.O && RQ.O->getVisible() && RQ.range < 2.0f && 
 		!(HudAnimator() && HudAnimator()->PdaAnimator() && HudAnimator()->PdaAnimator()->IsActive()))
 	{
-		m_pObjectWeLookingAt = RQ.O->cast_game_object();
-
 		CGameObject* game_object = RQ.O->cast_game_object();
+		m_pObjectWeLookingAt = game_object;
 		m_pUsableObject = game_object ? game_object->cast_usable_script_object() : nullptr;
 		m_pInvBoxWeLookingAt = game_object ? game_object->cast_inventory_box() : nullptr;
 		m_pPersonWeLookingAt = game_object ? game_object->cast_inventory_owner() : nullptr;
@@ -2127,12 +2131,7 @@ void CActor::UpdateCL()
 	}
 	else 
 	{
-		m_pPersonWeLookingAt	= nullptr;
-		m_sDefaultObjAction		= nullptr;
-		m_pUsableObject			= nullptr;
-		m_pObjectWeLookingAt	= nullptr;
-		m_pVehicleWeLookingAt	= nullptr;
-		m_pInvBoxWeLookingAt	= nullptr;
+		ClearInteractionTarget();
 	}
 	
 	Check_for_AutoPickUp();
@@ -2182,7 +2181,7 @@ void CActor::UpdateCL()
 		}
 	}
 
-	if (HudAnimator())
+	if (g_Alive() && HudAnimator())
 	{
 		PROF_EVENT("Actor: Update HUD animator");
 		HudAnimator()->Update();
@@ -3946,7 +3945,7 @@ void CActor::On_SetEntity()
 	CCustomOutfit* pOutfit = GetOutfit();
 	if (!pOutfit)
 	{
-		//g_player_hud->load_default();
+		g_player_hud->NextHUDSect = nullptr;
 		g_player_hud->m_need_reload = false;
 	}
 	else
@@ -4117,6 +4116,15 @@ bool CActor::IsPsiBlocked() const
 	return conditions().GetCurBoosterInfluences()[eBoostTelepaticProtection].fBoostTime > 0.0f;
 }
 
+void CActor::SetControllerSuicideAllowed(bool Allowed)
+{
+	ControllerSuicideAllowed = Allowed;
+	if (!Allowed)
+	{
+		ControllerPreparingStartTime = 0;
+	}
+}
+
 bool CActor::IsControllerPreparing() const
 {
 	if (IsPsiBlocked() && !PsiBlockFailed)
@@ -4124,7 +4132,8 @@ bool CActor::IsControllerPreparing() const
 		return false;
 	}
 
-	return Device.GetTimeDeltaSafe(ControllerPreparingStartTime) < ControllerPrepareTime + 1000.0f;
+	return ControllerPreparingStartTime != 0 &&
+		Device.GetTimeDeltaSafe(ControllerPreparingStartTime) < ControllerPrepareTime + 1000.0f;
 }
 
 bool CActor::CanUseItemForSuicide(CHudItem* item)
@@ -4194,6 +4203,11 @@ float CActor::DistToContr()
 	return result;
 }
 
+bool CActor::HasControllerSuicideEffect() const
+{
+	return ControllerInputBlocked || ControlledTimeRemains > 0 || PlanningSuicide || SuicideNow || IsSuicideInreversible();
+}
+
 void CActor::UpdateSuicide(u32 dt)
 {
 	if (!g_Alive())
@@ -4210,13 +4224,6 @@ void CActor::UpdateSuicide(u32 dt)
 
 	if (ControlledTimeRemains == 0 && LastShotDoneTime == 0 && !DeathActionStarted)
 	{
-		if (inventory_disabled())
-		{
-			set_inventory_disabled(false);
-			set_pda_disabled(false);
-			set_use_disabled(false);
-		}
-
 		if (LastContrTime > 0)
 		{
 			SetHandsJitterTime(ActorShockedTime);
@@ -4480,110 +4487,51 @@ CActor::ControllerInputRandomOffset CActor::GetControllerInputRandomOffset()
 	return Result;
 }
 
+void CActor::BlockInputForController()
+{
+	if (ControllerInputBlocked || inventory_disabled())
+	{
+		return;
+	}
+
+	if (CUIGameCustom* GameUI = CurrentGameUI())
+	{
+		GameUI->HideShownDialogs();
+	}
+
+	ControllerInputBlocked = true;
+	ControllerDisabledPda = !pda_disabled();
+	ControllerDisabledUse = !m_use_disabled;
+	set_inventory_disabled(true);
+	set_pda_disabled(true);
+	set_use_disabled(true);
+
+	for (const EGameActions Action : ControllerBlockedActions)
+	{
+		Level().block_action(Action);
+	}
+}
+
 void CActor::ReturnInputAfterController()
 {
-	if (Level().is_block_action(kWPN_1))
+	if (!ControllerInputBlocked)
 	{
-		Level().unblock_action(kWPN_1);
+		return;
 	}
 
-	if (Level().is_block_action(kWPN_2))
+	ControllerInputBlocked = false;
+	set_inventory_disabled(false);
+	if (ControllerDisabledPda)
 	{
-		Level().unblock_action(kWPN_2);
+		set_pda_disabled(false);
+	}
+	if (ControllerDisabledUse)
+	{
+		set_use_disabled(false);
 	}
 
-	if (Level().is_block_action(kWPN_3))
+	for (const EGameActions Action : ControllerBlockedActions)
 	{
-		Level().unblock_action(kWPN_3);
-	}
-
-	if (Level().is_block_action(kWPN_4))
-	{
-		Level().unblock_action(kWPN_4);
-	}
-
-	if (Level().is_block_action(kWPN_5))
-	{
-		Level().unblock_action(kWPN_5);
-	}
-
-	if (Level().is_block_action(kWPN_6))
-	{
-		Level().unblock_action(kWPN_6);
-	}
-
-	if (Level().is_block_action(kWPN_7))
-	{
-		Level().unblock_action(kWPN_7);
-	}
-
-	if (Level().is_block_action(kDROP))
-	{
-		Level().unblock_action(kDROP);
-	}
-
-	if (Level().is_block_action(kUSE))
-	{
-		Level().unblock_action(kUSE);
-	}
-
-	if (Level().is_block_action(kQUICK_USE_1))
-	{
-		Level().unblock_action(kQUICK_USE_1);
-	}
-
-	if (Level().is_block_action(kQUICK_USE_2))
-	{
-		Level().unblock_action(kQUICK_USE_2);
-	}
-
-	if (Level().is_block_action(kQUICK_USE_3))
-	{
-		Level().unblock_action(kQUICK_USE_3);
-	}
-
-	if (Level().is_block_action(kQUICK_USE_4))
-	{
-		Level().unblock_action(kQUICK_USE_4);
-	}
-
-	if (Level().is_block_action(kUSE_BANDAGE))
-	{
-		Level().unblock_action(kUSE_BANDAGE);
-	}
-
-	if (Level().is_block_action(kUSE_MEDKIT))
-	{
-		Level().unblock_action(kUSE_MEDKIT);
-	}
-
-	if (Level().is_block_action(kINVENTORY))
-	{
-		Level().unblock_action(kINVENTORY);
-	}
-
-	if (Level().is_block_action(kACTIVE_JOBS))
-	{
-		Level().unblock_action(kACTIVE_JOBS);
-	}
-
-	if (Level().is_block_action(kMAP))
-	{
-		Level().unblock_action(kMAP);
-	}
-
-	if (Level().is_block_action(kCONTACTS))
-	{
-		Level().unblock_action(kCONTACTS);
-	}
-
-	if (Level().is_block_action(kQUICK_BOLT))
-	{
-		Level().unblock_action(kQUICK_BOLT);
-	}
-
-	if (Level().is_block_action(kQUICK_GRENADE))
-	{
-		Level().unblock_action(kQUICK_GRENADE);
+		Level().unblock_action(Action);
 	}
 }

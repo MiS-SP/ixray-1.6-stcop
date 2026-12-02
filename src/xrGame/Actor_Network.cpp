@@ -1,6 +1,7 @@
 #include "StdAfx.h"
 #include "pch_script.h"
 #include "Actor.h"
+#include "ai/monsters/controller/controller.h"
 #include "CActorAuraPostEffectsBalancer.h"
 #include "HUDManager.h"
 #include "Actor_Flags.h"
@@ -30,6 +31,7 @@
 #include "CustomOutfit.h"
 #include "ActorHelmet.h"
 #include "Torch.h"
+#include "player_hud.h"
 
 #include "actor_anim_defs.h"
 
@@ -740,6 +742,9 @@ bool CActor::net_Spawn(CSE_Abstract* DC)
 
 void CActor::net_Destroy	()
 {
+	ResetActorControl();
+	SetControllerSuicideAllowed(true);
+	ControllerPreparingStartTime = 0;
 	ResetCameraFocus();
 	CActorAuraPostEffectsBalancer::clear_all	();
 
@@ -822,14 +827,16 @@ void CActor::net_Relcase(CObject* O)
 {
 	ReleaseCameraFocusTarget(O);
 	VERIFY(O);
+	if (CController* Controller = smart_cast<CController*>(O))
+	{
+		std::erase(ActiveControllers, Controller);
+	}
 	CGameObject* GO = O->cast_game_object();
-	if(GO&&m_pObjectWeLookingAt==GO){
-		m_pObjectWeLookingAt=nullptr;
+	if (GO && m_pObjectWeLookingAt == GO)
+	{
+		ClearInteractionTarget();
 	}
 	CHolderCustom* HC = GO ? GO->cast_holder_custom() : nullptr;
-	if(HC&&HC==m_pVehicleWeLookingAt){
-		m_pVehicleWeLookingAt=nullptr;
-	}
 	if(HC&&HC==m_holder)
 	{
 		m_holder->detach_Actor();
@@ -1469,13 +1476,15 @@ namespace
 		SaveNightVision = 1 << 1,
 		SaveDeviceInHand = 1 << 2,
 		SaveTorch = 1 << 3,
+		SaveControllerSuicideBlocked = 1 << 4,
 		SaveEquipmentMask = SaveNightVision | SaveDeviceInHand | SaveTorch,
 	};
 }
 
 void CActor::RestoreSavedEquipment()
 {
-	if (Level().CurrentControlEntity() != this || inventory().GetActiveSlot() != inventory().GetNextActiveSlot())
+	if (Level().CurrentControlEntity() != this || !g_player_hud->m_need_reload ||
+		inventory().GetActiveSlot() != inventory().GetNextActiveSlot())
 	{
 		return;
 	}
@@ -1521,6 +1530,11 @@ void CActor::save(NET_Packet& output_packet)
 	u8 SaveFlags = SavedEquipmentFlags | (m_bOutBorder ? SaveOutBorder : 0);
 	if (IsGameTypeSingle())
 	{
+		if (!IsControllerSuicideAllowed())
+		{
+			SaveFlags |= SaveControllerSuicideBlocked;
+		}
+
 		const CHelmet* Helmet = GetHelmet();
 		const CCustomOutfit* Outfit = GetOutfit();
 		// A standalone NVG already saves its own power state.
@@ -1590,6 +1604,7 @@ void CActor::load(IReader& input_packet)
 	CInventoryOwner::load(input_packet);
 	const u8 SaveFlags = input_packet.r_u8();
 	m_bOutBorder = (SaveFlags & SaveOutBorder) != 0;
+	SetControllerSuicideAllowed(!IsGameTypeSingle() || (SaveFlags & SaveControllerSuicideBlocked) == 0);
 	SavedEquipmentFlags = IsGameTypeSingle() ? (SaveFlags & SaveEquipmentMask) : 0;
 	CUITaskWnd* task_wnd = HUD().GetGameUI()->PdaMenu()->pUITaskWnd;
 	if (task_wnd)
