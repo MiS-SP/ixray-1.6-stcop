@@ -885,6 +885,7 @@ Frect CSVGStorage::get_uv(const std::string_view& subpath, float requested_width
 
 void CSVGStorage::BeginRasterFrameCache()
 {
+	FlushPendingUploads();
 	xrCriticalSectionGuard Guard(StorageGuard);
 	m_frameShaderUvCache.clear();
 }
@@ -896,6 +897,17 @@ void CSVGStorage::FlushPendingUploads()
 	for (CTextureAtlas& Atlas : m_storage_atlases)
 	{
 		Atlas.FlushPendingUploads();
+	}
+}
+
+void CSVGStorage::FlushRenderThreadUploads()
+{
+	if (auto* Resources = DEV)
+	{
+		if (auto* Storage = Resources->GetSVGStorage())
+		{
+			Storage->FlushPendingUploads();
+		}
 	}
 }
 

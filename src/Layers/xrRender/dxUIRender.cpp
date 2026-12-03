@@ -2,7 +2,6 @@
 #include "dxUIRender.h"
 
 #include "dxUIShader.h"
-#include "dxRenderDeviceRender.h"
 #include "SVGStorage.h"
 
 dxUIRender UIRenderImpl;
@@ -23,14 +22,8 @@ void dxUIRender::DestroyUIGeom()
 
 void dxUIRender::SetShader(IUIShader& shader)
 {
-	if (DEV)
-	{
-		if (CSVGStorage* Storage = DEV->GetSVGStorage())
-		{
-			// SVGs may be rasterized by game updates; upload them on the render thread before drawing.
-			Storage->FlushPendingUploads();
-		}
-	}
+	// SVGs may be rasterized by game updates; upload them on the render thread before drawing.
+	CSVGStorage::FlushRenderThreadUploads();
 
 	dxUIShader* pShader = (dxUIShader*)&shader;
 	VERIFY(&pShader);

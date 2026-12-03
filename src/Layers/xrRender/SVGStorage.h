@@ -79,6 +79,7 @@ public:
 
 	void BeginRasterFrameCache();
 	void FlushPendingUploads();
+	static void FlushRenderThreadUploads();
 
 	// Hold this guard while using atlas pointers or the atlas vector returned by this storage.
 	xrCriticalSection& GetGuard() const { return StorageGuard; }

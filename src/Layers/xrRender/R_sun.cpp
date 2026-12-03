@@ -444,12 +444,14 @@ static void PrepareSunCascade(u32 Index, sun::CascadePreparation& Prepared)
 
 			float map_size = Cascades[Index].size;
 
-#ifndef USE_DX11
-			mdir_Project.OrthographicOffCenterLH(-map_size * 0.5f, map_size * 0.5f, -map_size * 0.5f, map_size * 0.5f, 0.1, dist + map_size);
-			Prepared.DepthRange = dist + 1.41421f * map_size - 0.1f;
+			const float NearPlane = 0.1f;
+#ifdef USE_DX11
+			const float FarPlane = dist + 1.41421f * map_size;
+			Prepared.DepthRange = FarPlane - NearPlane;
 #else
-			mdir_Project.OrthographicOffCenterLH(-map_size * 0.5f, map_size * 0.5f, -map_size * 0.5f, map_size * 0.5f, 0.1, dist + 1.41421f * map_size);
-#endif // USE_DX11
+			const float FarPlane = dist + map_size;
+#endif
+			mdir_Project.OrthographicOffCenterLH(-map_size * 0.5f, map_size * 0.5f, -map_size * 0.5f, map_size * 0.5f, NearPlane, FarPlane);
 
 			// build viewport xform
 			float	view_dim = float(RImplementation.o.smapsize);
