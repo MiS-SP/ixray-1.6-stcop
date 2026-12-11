@@ -382,7 +382,7 @@ void CUIActorMenuBase::PropertiesBoxForDrop(CUICellItem* cell_item, PIItem item,
 
 			if (cell_item->ChildsCount())
 			{
-				if (m_pItemDropAmountWnd && m_pItemDropAmountWnd->HasInitializedLayout())
+				if (CanOpenDropAmountWnd())
 				{
 					m_UIPropertiesBox->AddItem("st_drop_amount", (void*)INVENTORY_AMOUNT_CODE, INVENTORY_DROP_ACTION);
 				}
@@ -398,7 +398,7 @@ void CUIActorMenuBase::PropertiesBoxForDrop(CUICellItem* cell_item, PIItem item,
 
 				if (cell_item->ChildsCount())
 				{
-					if (m_pItemDropAmountWnd && m_pItemDropAmountWnd->HasInitializedLayout())
+					if (CanOpenDropAmountWnd())
 					{
 						m_UIPropertiesBox->AddItem("st_move_amount", (void*)INVENTORY_AMOUNT_CODE, INVENTORY_DROP_ACTION);
 					}
@@ -414,7 +414,7 @@ void CUIActorMenuBase::PropertiesBoxForDrop(CUICellItem* cell_item, PIItem item,
 
 		if (cell_item->ChildsCount())
 		{
-			if (m_pItemDropAmountWnd && m_pItemDropAmountWnd->HasInitializedLayout())
+			if (CanOpenDropAmountWnd())
 			{
 				m_UIPropertiesBox->AddItem("st_take_amount", (void*)INVENTORY_AMOUNT_CODE, INVENTORY_DROP_ACTION);
 			}
@@ -633,7 +633,7 @@ void CUIActorMenuBase::PropertiesBoxForTrade(CUICellItem* cell_item, PIItem item
 		m_UIPropertiesBox->AddItem("st_remove_from_offer", nullptr, INVENTORY_TO_BAG_ACTION);
 		if (cell_item->ChildsCount())
 		{
-			if (m_pItemDropAmountWnd && m_pItemDropAmountWnd->HasInitializedLayout())
+			if (CanOpenDropAmountWnd())
 			{
 				m_UIPropertiesBox->AddItem("st_remove_from_offer_amount", (void*)INVENTORY_AMOUNT_CODE, INVENTORY_TO_BAG_ACTION);
 			}
@@ -648,7 +648,7 @@ void CUIActorMenuBase::PropertiesBoxForTrade(CUICellItem* cell_item, PIItem item
 			m_UIPropertiesBox->AddItem("st_move_to_offer", nullptr, INVENTORY_SHOP_OFFER_ITEM_ACTION);
 			if (cell_item->ChildsCount())
 			{
-				if (m_pItemDropAmountWnd && m_pItemDropAmountWnd->HasInitializedLayout())
+				if (CanOpenDropAmountWnd())
 				{
 					m_UIPropertiesBox->AddItem("st_move_to_offer_amount", (void*)INVENTORY_AMOUNT_CODE, INVENTORY_SHOP_OFFER_ITEM_ACTION);
 				}
@@ -662,7 +662,7 @@ void CUIActorMenuBase::PropertiesBoxForTrade(CUICellItem* cell_item, PIItem item
 		m_UIPropertiesBox->AddItem("st_remove_from_cart", nullptr, INVENTORY_SHOP_UNCHOOSE_ITEM_ACTION);
 		if (cell_item->ChildsCount())
 		{
-			if (m_pItemDropAmountWnd && m_pItemDropAmountWnd->HasInitializedLayout())
+			if (CanOpenDropAmountWnd())
 			{
 				m_UIPropertiesBox->AddItem("st_remove_from_cart_amount", (void*)INVENTORY_AMOUNT_CODE, INVENTORY_SHOP_UNCHOOSE_ITEM_ACTION);
 			}
@@ -679,7 +679,7 @@ void CUIActorMenuBase::PropertiesBoxForTrade(CUICellItem* cell_item, PIItem item
 			m_UIPropertiesBox->AddItem("st_move_to_cart", nullptr, INVENTORY_SHOP_CHOOSE_ITEM_ACTION);
 			if (cell_item->ChildsCount())
 			{
-				if (m_pItemDropAmountWnd && m_pItemDropAmountWnd->HasInitializedLayout())
+				if (CanOpenDropAmountWnd())
 				{
 					m_UIPropertiesBox->AddItem("st_move_to_cart_amount", (void*)INVENTORY_AMOUNT_CODE, INVENTORY_SHOP_CHOOSE_ITEM_ACTION);
 				}
@@ -805,9 +805,9 @@ void CUIActorMenuBase::ProcessPropertiesBoxClicked(CUIWindow* w, void* d)
 		}
 		else if (d == (void*)INVENTORY_AMOUNT_CODE)
 		{
-			if (m_pItemDropAmountWnd && m_pItemDropAmountWnd->HasInitializedLayout())
+			if (CanOpenDropAmountWnd())
 			{
-				m_pItemDropAmountWnd->ShowDropAmount(cell_item->ChildsCount(), CUIItemDropAmountWnd::eModeFromOffer, item, cell_item);
+				OpenDropAmountWnd(cell_item, "st_remove_from_offer_amount", &CUIActorMenuBase::ToBagAll);
 			}
 		}
 		else
@@ -895,9 +895,9 @@ void CUIActorMenuBase::ProcessPropertiesBoxClicked(CUIWindow* w, void* d)
 				{
 					DropAllCurrentItem(cell_item->ChildsCount() + 1);
 				}
-				else if (m_pItemDropAmountWnd != nullptr && m_pItemDropAmountWnd->HasInitializedLayout() && d_ == (void*)INVENTORY_AMOUNT_CODE)
+				else if (CanOpenDropAmountWnd() && d_ == (void*)INVENTORY_AMOUNT_CODE)
 				{
-					m_pItemDropAmountWnd->ShowDropAmount(cell_item->ChildsCount(), CUIItemDropAmountWnd::eModeDrop, item, cell_item);
+					OpenDropAmountWnd(cell_item, "st_drop_amount_title", &CUIActorMenuBase::DropAllCurrentItem);
 				}
 				else
 				{
@@ -915,9 +915,9 @@ void CUIActorMenuBase::ProcessPropertiesBoxClicked(CUIWindow* w, void* d)
 					{
 						MoveAllCurrentItem(cell_item->ChildsCount() + 1);
 					}
-					else if (m_pItemDropAmountWnd != nullptr && m_pItemDropAmountWnd->HasInitializedLayout() && d_ == (void*)INVENTORY_AMOUNT_CODE && isAllowPlace)
+					else if (CanOpenDropAmountWnd() && d_ == (void*)INVENTORY_AMOUNT_CODE && isAllowPlace)
 					{
-						m_pItemDropAmountWnd->ShowDropAmount(cell_item->ChildsCount(), CUIItemDropAmountWnd::eModeMove, item, cell_item);
+						OpenDropAmountWnd(cell_item, "st_move_amount", &CUIActorMenuBase::MoveAllCurrentItem);
 					}
 					else if (isAllowPlace) 
 					{
@@ -930,9 +930,9 @@ void CUIActorMenuBase::ProcessPropertiesBoxClicked(CUIWindow* w, void* d)
 					{
 						TakeAllCurrentItem(cell_item->ChildsCount() + 1);
 					}
-					else if (m_pItemDropAmountWnd != nullptr && m_pItemDropAmountWnd->HasInitializedLayout() && d_ == (void*)INVENTORY_AMOUNT_CODE)
+					else if (CanOpenDropAmountWnd() && d_ == (void*)INVENTORY_AMOUNT_CODE)
 					{
-						m_pItemDropAmountWnd->ShowDropAmount(cell_item->ChildsCount(), CUIItemDropAmountWnd::eModeTake, item, cell_item);
+						OpenDropAmountWnd(cell_item, "st_take_amount", &CUIActorMenuBase::TakeAllCurrentItem);
 					}
 					else
 					{
@@ -1097,9 +1097,9 @@ void CUIActorMenuBase::ProcessPropertiesBoxClicked(CUIWindow* w, void* d)
 		}
 		else if (d == (void*)INVENTORY_AMOUNT_CODE)
 		{
-			if (m_pItemDropAmountWnd && m_pItemDropAmountWnd->HasInitializedLayout())
+			if (CanOpenDropAmountWnd())
 			{
-				m_pItemDropAmountWnd->ShowDropAmount(cell_item->ChildsCount(), CUIItemDropAmountWnd::eModeToOffer, item, cell_item);
+				OpenDropAmountWnd(cell_item, "st_move_to_offer_amount", &CUIActorMenuBase::ToActorTradeAll);
 			}
 		}
 		else
@@ -1117,9 +1117,9 @@ void CUIActorMenuBase::ProcessPropertiesBoxClicked(CUIWindow* w, void* d)
 		}
 		else if (d == (void*)INVENTORY_AMOUNT_CODE)
 		{
-			if (m_pItemDropAmountWnd && m_pItemDropAmountWnd->HasInitializedLayout())
+			if (CanOpenDropAmountWnd())
 			{
-				m_pItemDropAmountWnd->ShowDropAmount(cell_item->ChildsCount(), CUIItemDropAmountWnd::eModeToCart, item, cell_item);
+				OpenDropAmountWnd(cell_item, "st_move_to_cart_amount", &CUIActorMenuBase::ToPartnerTradeAll);
 			}
 		}
 		else
@@ -1137,9 +1137,9 @@ void CUIActorMenuBase::ProcessPropertiesBoxClicked(CUIWindow* w, void* d)
 		}
 		else if (d == (void*)INVENTORY_AMOUNT_CODE)
 		{
-			if (m_pItemDropAmountWnd && m_pItemDropAmountWnd->HasInitializedLayout())
+			if (CanOpenDropAmountWnd())
 			{
-				m_pItemDropAmountWnd->ShowDropAmount(cell_item->ChildsCount(), CUIItemDropAmountWnd::eModeFromCart, item, cell_item);
+				OpenDropAmountWnd(cell_item, "st_remove_from_cart_amount", &CUIActorMenuBase::ToPartnerTradeBagAll);
 			}
 		}
 		else

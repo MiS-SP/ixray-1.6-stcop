@@ -4,6 +4,7 @@
 #include "LegacyHitBalance.h"
 #include "EncyclopediaCatalog.h"
 #include "HUDManager.h"
+#include "HUDTarget.h"
 #include "Car.h"
 #include "cameralook.h"
 #include "CameraFirstEye.h"
@@ -59,6 +60,7 @@
 #include "ai/monsters/controller/controller_psy_hit.h"
 #include "ui/UIGameTutorial.h"
 #include "ActorStateEffects/ActorStateEffects.h"
+#include "ActorStateEffects/ActorWoundResponse.h"
 
 namespace
 {
@@ -284,6 +286,7 @@ CActor::~CActor()
 
 	xr_delete				(m_pActorEffector);
 	xr_delete				(StateEffects);
+	xr_delete				(WoundResponse);
 
 	xr_delete				(m_pPhysics_support);
 
@@ -2017,22 +2020,32 @@ void CActor::UpdateCL()
 	CWeapon* pWeapon = item != nullptr ? item->cast_weapon() : nullptr;
 	CMissile* pMissile = item != nullptr ? item->cast_missile() : nullptr;
 
-	PickupModeUpdate();
-	PickupModeUpdate_COD();
-	
-	collide::rq_result& RQ = HUD().GetCurrentRayQuery();
+	const SPickParam& Aim = HUD().GetCurrentRayPick();
+	const collide::rq_result& RQ = Aim.RQ;
+	CGameObject* Target = RQ.O && RQ.O->getVisible() && !RQ.O->getDestroy() ? RQ.O->cast_game_object() : nullptr;
+	CInventoryItem* TargetItem = Target ? Target->cast_inventory_item() : nullptr;
+	CInventoryBox* TargetBox = Target ? Target->cast_inventory_box() : nullptr;
+	const bool InReach = (TargetItem || TargetBox) ? IsInPickupReach(*Target, Aim.HitPosition, Aim.RayOrigin) : RQ.range < 2.0f;
 	const static bool isMonstersInventory = EngineExternal()[EEngineExternalGame::EnableMonstersInventory];
+	CInventoryItem* DirectPickupItem = nullptr;
 
-	if (!input_external_handler_installed() && RQ.O && RQ.O->getVisible() && RQ.range < 2.0f && 
+	if (!input_external_handler_installed() && Target && InReach &&
 		!(HudAnimator() && HudAnimator()->PdaAnimator() && HudAnimator()->PdaAnimator()->IsActive()))
 	{
-		CGameObject* game_object = RQ.O->cast_game_object();
-		m_pObjectWeLookingAt = game_object;
-		m_pUsableObject = game_object ? game_object->cast_usable_script_object() : nullptr;
-		m_pInvBoxWeLookingAt = game_object ? game_object->cast_inventory_box() : nullptr;
-		m_pPersonWeLookingAt = game_object ? game_object->cast_inventory_owner() : nullptr;
-		m_pVehicleWeLookingAt = game_object ? game_object->cast_holder_custom() : nullptr;
-		CEntityAlive* pEntityAlive = game_object ? game_object->cast_entity_alive() : nullptr;
+		m_pObjectWeLookingAt = Target;
+		m_pUsableObject = Target->cast_usable_script_object();
+		m_pInvBoxWeLookingAt = TargetBox;
+		m_pPersonWeLookingAt = Target->cast_inventory_owner();
+		m_pVehicleWeLookingAt = Target->cast_holder_custom();
+		CEntityAlive* pEntityAlive = Target->cast_entity_alive();
+		const Fvector& PickupOrigin = cam_active == eacFirstEye ? Aim.RayOrigin : CamPivot;
+		const bool ClearAim = cam_active == eacFirstEye && Aim.UnobstructedFrom == this && !pPickup->GetPickupMode();
+		if (TargetItem && Level().CurrentViewEntity() == this && g_Alive() && cam_active != eacFreeLook &&
+			IsGameTypeSingleCompatible() && CanSelectPickupItem(*TargetItem) &&
+			(ClearAim || pPickup->HasPickupLineOfSight(PickupOrigin, Aim.HitPosition, Target)))
+		{
+			DirectPickupItem = TargetItem;
+		}
 
 		CActor* IsPlayerPtr = pEntityAlive ? pEntityAlive->cast_actor() : nullptr;
 		
@@ -2115,10 +2128,7 @@ void CActor::UpdateCL()
 						}
 					}
 				}
-				else if (m_pObjectWeLookingAt &&
-						 m_pObjectWeLookingAt->cast_inventory_item() &&
-						 m_pObjectWeLookingAt->cast_inventory_item()->CanTake() &&
-						 pPickup->CanPickItem(CamPivot, m_pObjectWeLookingAt))
+				else if (DirectPickupItem)
 				{
 					m_sDefaultObjAction = m_sInventoryItemUseAction;
 				}
@@ -2134,6 +2144,7 @@ void CActor::UpdateCL()
 		ClearInteractionTarget();
 	}
 	
+	PickupModeUpdate(DirectPickupItem, Aim);
 	Check_for_AutoPickUp();
 
 	cam_Update(Device.fTimeDelta, current_fov);
@@ -2169,6 +2180,17 @@ void CActor::UpdateCL()
 		{
 			g_pGamePersistent->VisorRain.Reset();
 		}
+
+		if (!WoundResponse)
+		{
+			WoundResponse = new ActorWoundResponse();
+			if (WoundResponse->IsEnabled())
+			{
+				Cameras().AddCamEffector(new ActorWoundAimEffector(*this, *WoundResponse));
+			}
+		}
+
+		WoundResponse->Update(*this, Device.fTimeDelta);
 
 		if (!g_dedicated_server)
 		{
@@ -2895,44 +2917,30 @@ void CActor::RenderItemUI()
 		CUIPdaWnd* PdaMenu = CurrentGameUI()->PdaMenu();
 		CUIDialogWnd* TopInputReceiver = CurrentGameUI()->TopInputReceiver();
 		CUIPdaSpot* PdaSpot = PdaMenu->GetActiveUserSpotWnd();
-		CUICursor* cursor = &UI().GetUICursor();
+		CUICursor& Cursor = UI().GetUICursor();
+		static bool NeedReset;
 
-		if (cursor)
+		if (PdaSpot && PdaSpot == TopInputReceiver)
 		{
-			static bool need_reset;
-
-			if (pdaAnimator->IsActive() && (PdaMenu == TopInputReceiver || PdaSpot && PdaSpot == TopInputReceiver))
+			if (NeedReset)
 			{
-				if (need_reset)
-				{
-					need_reset = false;
-					if (PdaSpot && PdaSpot == TopInputReceiver)
-					{
-						PdaSpot->ResetCursor();
-					}
-					else
-					{
-						PdaMenu->ResetCursor();
-					}
-				}
-
-				Fvector2 cursor_pos = cursor->GetCursorPosition();
-				cursor->SetUICursorPosition(cursor_pos);
-				Fvector2 cursor_pos_dif;
-				cursor_pos_dif.set(cursor_pos);
-				cursor_pos_dif.sub(PdaMenu->last_cursor_pos);
-				if (PdaSpot && PdaSpot == TopInputReceiver)
-				{
-					PdaSpot->last_cursor_pos.set(cursor_pos);
-				}
-				else
-				{
-					PdaMenu->last_cursor_pos.set(cursor_pos);
-				}
-				pdaAnimator->MouseMovement(cursor_pos_dif.x, cursor_pos_dif.y);
+				PdaSpot->ResetCursor();
+				NeedReset = false;
 			}
-			else
-				need_reset = true;
+			PdaSpot->last_cursor_pos = Cursor.GetCursorPosition();
+		}
+		else if (PdaMenu == TopInputReceiver)
+		{
+			if (NeedReset)
+			{
+				PdaMenu->ResetCursor();
+				NeedReset = false;
+			}
+			PdaMenu->last_cursor_pos = Cursor.GetCursorPosition();
+		}
+		else
+		{
+			NeedReset = true;
 		}
 
 		if (PdaMenu->IsShown())

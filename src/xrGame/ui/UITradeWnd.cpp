@@ -120,6 +120,8 @@ void CUITradeWnd::Init()
 
 	UIOthersBagWnd.AttachChild(&UIOthersBagList);	
 	CUIXmlInitGame::InitDragDropListEx			(uiXml, "dragdrop_list", 1, &UIOthersBagList);
+	UIOthersTradeList.SetGroupAcrossSlots(true);
+	UIOthersBagList.SetGroupAcrossSlots(true);
 
 	
 	AttachChild							(&UIDescWnd);
@@ -152,13 +154,6 @@ void CUITradeWnd::Init()
 	m_UIPropertiesBox->InitPropertiesBox(Fvector2().set(0,0),Fvector2().set(300,300));
 	m_UIPropertiesBox->Hide				();
 	
-	CUIXml uiDropAmountXml;
-	if (uiDropAmountXml.Load(CONFIG_PATH, UI_PATH, "custom_drop_amount.xml"))
-	{
-		m_pItemDropAmountWnd = new CUIItemDropAmountWnd();
-		m_pItemDropAmountWnd->SetAutoDelete(true);
-		m_pItemDropAmountWnd->InitDropAmount(uiDropAmountXml);
-	}
 	m_gamepad_legend = UIHelper::CreateGamepadLegend(uiXml, "gamepad_legend", this, false);
 
 	clear_highlight_lists();

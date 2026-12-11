@@ -22,6 +22,8 @@
 #include "../xrEngine/GameMtlLib.h"
 #include "CharacterPhysicsSupport.h"
 #include "RadioactiveZone.h"
+#include "ActorStateEffects/ActorStateEffects.h"
+#include "ActorStateEffects/ActorWoundResponse.h"
 
 #define MAX_SATIETY					1.0f
 #define START_SATIETY				0.5f
@@ -33,6 +35,12 @@ ICF bool GodMode()
 
 namespace
 {
+bool IsLegacyEffectReplaced(const CActor& Player, EActorLegacyEffect Effect)
+{
+	const ActorStateEffects* StateEffects = Player.GetStateEffects();
+	return StateEffects && StateEffects->IsLegacyReplaced(Effect);
+}
+
 class CThirstPPEffector final : public CPostprocessAnimator
 {
 public:
@@ -49,7 +57,7 @@ public:
 	bool Process(SPPInfo& Postprocess) override
 	{
 		const float Thirst = Player.conditions().GetThirst();
-		if (Thirst >= Threshold || !Player.g_Alive() || GodMode())
+		if (Thirst >= Threshold || !Player.g_Alive() || GodMode() || IsLegacyEffectReplaced(Player, EActorLegacyEffect::ThirstPostprocess))
 		{
 			return false;
 		}
@@ -332,7 +340,7 @@ void CActorCondition::UpdateCondition()
 	if (IsGameTypeSingleCompatible() && !g_dedicated_server)
 	{
 		static const bool EnableThirst = EngineExternal()[EEngineExternalGame::EnableThirst];
-		if (EnableThirst && GetThirst() < CThirstPPEffector::Threshold && m_object == Level().CurrentViewEntity())
+		if (EnableThirst && GetThirst() < CThirstPPEffector::Threshold && m_object == Level().CurrentViewEntity() && !IsLegacyEffectReplaced(object(), EActorLegacyEffect::ThirstPostprocess))
 		{
 			auto& Cameras = object().Cameras();
 			if (!Cameras.GetPPEffector(static_cast<EEffectorPPType>(CThirstPPEffector::EffectorId)))
@@ -679,7 +687,7 @@ void CActorCondition::UpdateIntoxication()
 	}
 
 	CEffectorPP* pPPEffector = object().Cameras().GetPPEffector((EEffectorPPType)effIntoxicationPP);
-	if (I > 0.9f)
+	if (I > 0.9f && !IsLegacyEffectReplaced(object(), EActorLegacyEffect::IntoxicationPostprocess))
 	{
 		if (pPPEffector == nullptr)
 		{
@@ -739,7 +747,22 @@ void CActorCondition::ConditionWalk(float weight, bool accel, bool sprint)
 	float power			=	m_fWalkPower;
 	power				+=	m_fWalkWeightPower*weight*(weight>1.f?m_fOverweightWalkK:1.f);
 	power				*=	m_fDeltaTime*(accel?(sprint?m_fSprintK:m_fAccelK):1.f);
+
+	if (sprint)
+	{
+		if (const ActorWoundResponse* WoundResponse = object().GetWoundResponse())
+		{
+			power *= WoundResponse->GetSprintPowerFactor();
+		}
+	}
+
 	m_fPower			-=	HitPowerEffect(power);
+}
+
+float CActorCondition::GetBleedingDamageFactor() const
+{
+	const ActorWoundResponse* WoundResponse = object().GetWoundResponse();
+	return WoundResponse ? WoundResponse->GetBleedingFactor() : 1.f;
 }
 
 void CActorCondition::ConditionStand(float weight)
@@ -781,6 +804,11 @@ bool CActorCondition::IsCantSprint() const
 {
 	const static bool enableMedIntoxication = EngineExternal()[EEngineExternalGame::EnableMedIntoxication];
 	if (enableMedIntoxication && Intoxication.Current >= 0.7f)
+	{
+		return true;
+	}
+
+	if (const ActorWoundResponse* WoundResponse = object().GetWoundResponse(); WoundResponse && WoundResponse->IsSprintBlocked())
 	{
 		return true;
 	}

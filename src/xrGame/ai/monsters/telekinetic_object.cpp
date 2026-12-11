@@ -41,6 +41,11 @@ STelekineticObject::STelekineticObject(const STelekineticObjectParams& tele_para
 	this->params.target_height = params.object->Position().y + this->params.target_height;
 }
 
+STelekineticObject::~STelekineticObject()
+{
+	stop_object_particles();
+}
+
 void STelekineticObject::set_sound(const ref_sound& snd_hold, const ref_sound& snd_throw)
 {
 	sound_hold.clone(snd_hold, st_Effect, sg_SourceType);
@@ -54,14 +59,31 @@ void STelekineticObject::set_particle(shared_str& particles_sect)
 
 void STelekineticObject::start_object_particles()
 {
-	TParticlesPlayer* PPlayer = params.object->GetOrCreateComponent<TParticlesPlayer>();
-	PPlayer->StartParticles(particle_sect, Fvector().set(0.0f, 0.1f, 0.0f), params.object->ID());
+	if (HasStartedParticles || !params.object || !particle_sect.size())
+	{
+		return;
+	}
+
+	TParticlesPlayer* Player = params.object->GetOrCreateComponent<TParticlesPlayer>();
+	Player->StartParticles(particle_sect, Fvector().set(0.0f, 0.1f, 0.0f), params.object->ID());
+	HasStartedParticles = true;
 }
 
 void STelekineticObject::stop_object_particles()
 {
-	TParticlesPlayer* PPlayer = params.object->GetOrCreateComponent<TParticlesPlayer>();
-	PPlayer->StopParticles(particle_sect, BI_NONE, true);
+	if (!HasStartedParticles)
+	{
+		return;
+	}
+
+	HasStartedParticles = false;
+	if (params.object)
+	{
+		if (TParticlesPlayer* Player = params.object->GetComponent<TParticlesPlayer>())
+		{
+			Player->StopParticles(particle_sect, BI_NONE, true);
+		}
+	}
 }
 
 void STelekineticObject::raise_update()
@@ -303,8 +325,10 @@ void STelekineticObject::switch_state(ETelekineticState new_state)
 			break;
 		case ETelekineticState::TS_THROW:
 			time_throw_started = current_time;
+			stop_object_particles();
 			break;
 		case ETelekineticState::TS_NONE:
+			stop_object_particles();
 			break;
 	}
 
@@ -382,23 +406,20 @@ void STelekineticObject::perform_keep_object(float ph_step)
 
 void STelekineticObject::release()
 {
-	if (!params.object || !params.object->m_pPhysicsShell)
+	if (params.object && params.object->m_pPhysicsShell)
 	{
-		return;
+		Fvector random_dir;
+		random_dir.random_dir();
+		random_dir.normalize();
+
+		params.object->m_pPhysicsShell->set_ApplyByGravity(true);
+
+		if (OnServer() || smart_cast<CShell*>(params.object))
+		{
+			params.object->m_pPhysicsShell->applyImpulseTrace(params.object->Position(), random_dir, params.object->m_pPhysicsShell->getMass() * 2.f);
+		}
 	}
 
-	Fvector random_dir;
-	random_dir.random_dir();
-	random_dir.normalize();
-
-	params.object->m_pPhysicsShell->set_ApplyByGravity(true);
-
-	if (OnServer() || smart_cast<CShell*>(params.object))
-	{
-		params.object->m_pPhysicsShell->applyImpulseTrace(params.object->Position(), random_dir, params.object->m_pPhysicsShell->getMass() * 2.f);
-	}
-
-	stop_object_particles();
 	switch_state(ETelekineticState::TS_NONE);
 }
 
@@ -443,7 +464,6 @@ void STelekineticObject::throw_object_time(const Fvector& target, float time)
 		sound_hold.stop();
 		sound_throw.play_at_pos(params.object, params.object->Position());
 	}
-	stop_object_particles();
 }
 
 void STelekineticObject::throw_object(const Fvector& target, float power)
@@ -534,7 +554,7 @@ STelekineticWeaponObject::STelekineticWeaponObject(const STelekineticWeaponParam
 	STelekineticObject(tele_params), weapon_params(weapon_params), weapon(smart_cast<CWeaponMagazined*>(tele_params.object))
 {
 	STelekineticWeaponObject::switch_state(ETelekineticState::TS_RAISE);
-	initial_weapon_condition = weapon ? weapon->GetCondition() : 1.f;
+	InitialConditionWithoutShotWear = weapon ? weapon->GetCondition() + weapon->GetFiringWear() : 1.0;
 }
 
 void STelekineticWeaponObject::setup_local_weapon_things()
@@ -659,14 +679,16 @@ void STelekineticWeaponObject::debug_draw()
 }
 #endif
 
+bool STelekineticWeaponObject::CanUseWeapon(const CWeaponMagazined& Weapon)
+{
+	const bool GrenadeMode = Weapon.IsGrenadeMode();
+	const int ChamberAmmo = GrenadeMode ? 0 : Weapon.GetAmmoChamberElapsed();
+	return !Weapon.IsMisfire() && Weapon.GetCurrentElapsed(GrenadeMode) + ChamberAmmo > 0;
+}
+
 void STelekineticWeaponObject::update_auto_aim(float ph_step)
 {
-	if (weapon->GetAmmoElapsed() <= 0)
-	{
-		return;
-	}
-
-	if (weapon->IsMisfire())
+	if (!CanUseWeapon(*weapon))
 	{
 		return;
 	}
@@ -761,12 +783,7 @@ bool STelekineticWeaponObject::can_shoot()
 		return false;
 	}
 
-	if (weapon == nullptr)
-	{
-		return false;
-	}
-
-	if (weapon->GetAmmoElapsed() + weapon->GetAmmoChamberElapsed() <= 0)
+	if (!weapon || !CanUseWeapon(*weapon))
 	{
 		return false;
 	}
@@ -889,11 +906,21 @@ bool STelekineticWeaponObject::is_enemy_tracing(float threshold)
 	return rq_result.O == enemy && dot >= cosf(deg2rad(threshold));
 }
 
+void STelekineticWeaponObject::raise(float ph_step)
+{
+	inherited::raise(ph_step);
+	if (weapon_params.AimWhileRaising)
+	{
+		update_auto_aim(ph_step);
+	}
+}
+
 void STelekineticWeaponObject::perform_keep_object(float ph_step)
 {
 	inherited::perform_keep_object(ph_step);
 
-	if (weapon->GetCondition() < initial_weapon_condition)
+	const double ConditionWithoutShotWear = weapon->GetCondition() + weapon->GetFiringWear();
+	if (ConditionWithoutShotWear + EPS_S < InitialConditionWithoutShotWear)
 	{
 		release();
 		return;
@@ -911,10 +938,7 @@ void STelekineticWeaponObject::perform_keep_object(float ph_step)
 
 bool STelekineticWeaponObject::can_be_thrown()
 {
-	u32 current_elapsed = weapon->GetCurrentElapsed(weapon->IsGrenadeMode());
-	u32 current_chamber = weapon->GetAmmoChamberElapsed();
-
-	return current_elapsed + current_chamber <= 0 || weapon->IsMisfire();
+	return !CanUseWeapon(*weapon);
 }
 
 void STelekineticWeaponObject::release()

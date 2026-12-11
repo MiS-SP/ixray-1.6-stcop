@@ -2,7 +2,34 @@
 
 #include "Grenade.h"
 #include "Shell.h"
+#include "WeaponMagazined.h"
 #include "../../../Level.h"
+#include "../../../inventory_item.h"
+
+template <typename Object>
+bool CStateBurerAttackTele<Object>::CanShootWeapon(CPhysicsShellHolder* Candidate)
+{
+	const CWeaponMagazined* Weapon = Candidate->cast_weapon_magazined();
+	return Weapon && STelekineticWeaponObject::CanUseWeapon(*Weapon);
+}
+
+template <typename Object>
+bool CStateBurerAttackTele<Object>::HasClearThrowPath(CPhysicsShellHolder& Item, const CEntityAlive& Enemy, const Fvector& Target)
+{
+	const Fvector Origin = Item.Center();
+	Fvector Direction;
+	const float Distance = Direction.sub(Target, Origin).magnitude();
+	if (Distance <= EPS_S)
+	{
+		return true;
+	}
+
+	Direction.div(Distance);
+	const auto Targets = static_cast<collide::rq_target>(collide::rqtBoth | collide::rqtObstacle);
+	const collide::ray_defs Ray(Origin, Direction, Distance, CDB::OPT_ONLYNEAREST, Targets);
+	collide::rq_results Hits;
+	return !Level().ObjectSpace.RayQuery(Hits, Ray, nullptr, nullptr, nullptr, &Item) || Hits.r_begin()->O == &Enemy;
+}
 
 template <typename Object>
 CStateBurerAttackTele<Object>::CStateBurerAttackTele(Object* obj) : inherited(obj)
@@ -65,7 +92,7 @@ void CStateBurerAttackTele<Object>::execute()
 			this->object->anim().set_override_animation(eAnimTeleFire, 0);
 			ExecuteTeleFire();
 
-			if (this->object->CTelekinesis::get_controlled_objects_count() > 0)
+			if (IsActiveObjects())
 			{
 				m_action = ACTION_TELE_CONTINUE;
 				break;
@@ -186,6 +213,7 @@ void CStateBurerAttackTele<Object>::FindFreeObjects(xr_vector<ISpatialShared>& t
 			continue;
 		}
 
+		const CInventoryItem* Item = object->cast_inventory_item();
 		CPhysicsShellHolder* obj = object->cast_physics_shell_holder();
 		CCreature* custom_monster = object->cast_creature();
 		CGrenade* grenade = object->cast_grenade();
@@ -193,6 +221,7 @@ void CStateBurerAttackTele<Object>::FindFreeObjects(xr_vector<ISpatialShared>& t
 
 		if ((grenade && (grenade->IsExploding() || grenade->destroy_time() != UINT32_MAX)) ||
 			(is_shell && has_held_shell) ||
+			(Item && Item->IsQuestItem()) ||
 			!obj ||
 			!obj->PPhysicsShell() ||
 			!obj->PPhysicsShell()->isActive() ||
@@ -252,12 +281,13 @@ void CStateBurerAttackTele<Object>::FireAllToEnemy()
 		return;
 	}
 
-	if (!this->object->EnemyMan.get_enemy())
+	const CEntityAlive* Enemy = this->object->EnemyMan.get_enemy();
+	if (!Enemy || !this->object->EnemyMan.see_enemy_now())
 	{
 		return;
 	}
 
-	Fvector enemy_pos = get_head_position(const_cast<CEntityAlive*>(this->object->EnemyMan.get_enemy()));
+	const Fvector EnemyPosition = get_head_position(const_cast<CEntityAlive*>(Enemy));
 
 	for (STelekineticObject* telekinetic_object : this->object->CTelekinesis::get_tele_objects())
 	{
@@ -275,15 +305,15 @@ void CStateBurerAttackTele<Object>::FireAllToEnemy()
 
 		CPhysicsShellHolder* object = telekinetic_object->get_object();
 
-		if (object == nullptr)
+		if (!object || !HasClearThrowPath(*object, *Enemy, EnemyPosition))
 		{
 			continue;
 		}
 
-		float const dist_to_enemy = object->Position().distance_to(enemy_pos);
+		float const dist_to_enemy = object->Position().distance_to(EnemyPosition);
 		float const fire_time = dist_to_enemy / this->object->tele_fly_velocity;
 
-		this->object->CTelekinesis::throw_object_time(object, enemy_pos, fire_time);
+		this->object->CTelekinesis::throw_object_time(object, EnemyPosition, fire_time);
 		this->object->sound().play(CBurer::eMonsterSoundTeleAttack);
 	}
 }
@@ -291,29 +321,31 @@ void CStateBurerAttackTele<Object>::FireAllToEnemy()
 template <typename Object>
 void CStateBurerAttackTele<Object>::ExecuteTeleContinue()
 {
-	// if (time_started + this->object->m_tele_time_to_hold > Device.dwTimeGlobal) return;
+	if (!IsActiveObjects())
+	{
+		m_action = ACTION_COMPLETED;
+		return;
+	}
 
-	if (!this->object->EnemyMan.see_enemy_now())
+	const CEntityAlive* Enemy = this->object->EnemyMan.get_enemy();
+	if (!Enemy || !this->object->EnemyMan.see_enemy_now())
 	{
 		return;
 	}
 
-	for (STelekineticObject* telekinetic_object : this->object->CTelekinesis::get_tele_objects())
+	const Fvector EnemyPosition = get_head_position(const_cast<CEntityAlive*>(Enemy));
+	for (STelekineticObject* Item : this->object->CTelekinesis::get_tele_objects())
 	{
-		ETelekineticState object_state = telekinetic_object->get_state();
-
-		if (object_state == ETelekineticState::TS_KEEP && telekinetic_object->can_be_thrown())
+		if (Item->get_state() != ETelekineticState::TS_KEEP || !Item->can_be_thrown())
 		{
-			m_action = ACTION_TELE_FIRE;
-			selected_object = telekinetic_object ? telekinetic_object->get_object() : nullptr;
-			return;
+			continue;
 		}
 
-		constexpr float max_failure_time = 6000;
-
-		if (!IsActiveObjects() || time_started + max_failure_time < Device.dwTimeGlobal)
+		CPhysicsShellHolder* Candidate = Item->get_object();
+		if (Candidate && HasClearThrowPath(*Candidate, *Enemy, EnemyPosition))
 		{
-			m_action = ACTION_COMPLETED;
+			m_action = ACTION_TELE_FIRE;
+			selected_object = Candidate;
 			return;
 		}
 	}
@@ -324,24 +356,33 @@ void CStateBurerAttackTele<Object>::ExecuteTeleFire()
 {
 	CEntityAlive* enemy = const_cast<CEntityAlive*>(this->object->EnemyMan.get_enemy());
 
-	if (!enemy || !selected_object || !this->object->CTelekinesis::is_active_object(selected_object))
+	if (!enemy || !this->object->EnemyMan.see_enemy_now() || !selected_object ||
+		!this->object->CTelekinesis::is_active_object(selected_object))
 	{
 		return;
 	}
 
-	Fvector enemy_pos = get_head_position(enemy);
+	const Fvector EnemyPosition = get_head_position(enemy);
+	if (!HasClearThrowPath(*selected_object, *enemy, EnemyPosition))
+	{
+		return;
+	}
 
-	const float dist_to_enemy = selected_object->Position().distance_to(enemy_pos);
+	const float dist_to_enemy = selected_object->Position().distance_to(EnemyPosition);
 	const float fire_time = dist_to_enemy / this->object->tele_fly_velocity;
 
-	this->object->CTelekinesis::throw_object_time(selected_object, enemy_pos, fire_time);
+	this->object->CTelekinesis::throw_object_time(selected_object, EnemyPosition, fire_time);
 	this->object->sound().play(CBurer::eMonsterSoundTeleAttack);
 }
 
 template <typename Object>
 bool CStateBurerAttackTele<Object>::IsActiveObjects()
 {
-	return (this->object->CTelekinesis::get_controlled_objects_count() > 0);
+	return std::ranges::any_of(this->object->CTelekinesis::get_tele_objects(), [](const STelekineticObject* Item)
+	{
+		const ETelekineticState State = Item->get_state();
+		return State == ETelekineticState::TS_RAISE || State == ETelekineticState::TS_KEEP;
+	});
 }
 
 template <typename Object>
@@ -353,8 +394,14 @@ bool CStateBurerAttackTele<Object>::CheckTeleStart()
 		return false;
 	}
 
+	const CEntityAlive* Enemy = this->object->EnemyMan.get_enemy();
+	if (!Enemy || !this->object->EnemyMan.see_enemy_now())
+	{
+		return false;
+	}
+
 	// проверить дистанцию до врага
-	float dist = this->object->Position().distance_to(this->object->EnemyMan.get_enemy()->Position());
+	float dist = this->object->Position().distance_to(Enemy->Position());
 	if (dist < this->object->tele_min_distance)
 	{
 		return false;
@@ -437,6 +484,11 @@ void CStateBurerAttackTele<Object>::SelectObjects()
 	std::sort(
 		tele_objects.begin(), tele_objects.end(), best_object_predicate2(this->object->Position(), this->object->EnemyMan.get_enemy()->Position())
 	);
+	const bool CanUseWeapons = this->object->shooting_from_weapon_enable && this->object->max_pickuped_weapons > 0;
+	if (CanUseWeapons)
+	{
+		std::stable_partition(tele_objects.begin(), tele_objects.end(), CanShootWeapon);
+	}
 
 	size_t selected_count = 0;
 	for (CPhysicsShellHolder* object : tele_objects)
@@ -458,6 +510,8 @@ void CStateBurerAttackTele<Object>::SelectObjects()
 			height *= 0.7f;
 		}
 
+		const bool UseWeapon = CanUseWeapons && CanShootWeapon(object);
+		constexpr float MaxWeaponLiftHeight = 1.2f;
 		STelekineticObject* tele_obj = nullptr;
 		
 		STelekineticObjectParams tele_object_params
@@ -465,23 +519,23 @@ void CStateBurerAttackTele<Object>::SelectObjects()
 			.telekinesis = this->object->telekinesis(),
 			.object = object,
 			.strength = this->object->tele_raise_speed,
-			.target_height = height,
+			.target_height = UseWeapon ? std::min(height, MaxWeaponLiftHeight) : height,
 			.time_to_keep = this->object->tele_time_to_hold,
-			.rotate_object = rotate,
+			.rotate_object = rotate && !UseWeapon,
 			.novice_difficulty_object_hit_factor = this->object->novice_difficulty_object_hit_factor,
 			.stalker_difficulty_object_hit_factor = this->object->stalker_difficulty_object_hit_factor,
 			.veteran_difficulty_object_hit_factor = this->object->veteran_difficulty_object_hit_factor,
 			.master_difficulty_object_hit_factor = this->object->master_difficulty_object_hit_factor,
 		};
 		
-		if (object->cast_weapon_magazined() && this->object->shooting_from_weapon_enable)
+		if (UseWeapon)
 		{
 			size_t weapons_count = std::count_if(this->object->CTelekinesis::get_tele_objects().begin(), this->object->CTelekinesis::get_tele_objects().end(), [](STelekineticObject* tele_object)
 												 { return tele_object->cast_telekinetic_weapon_object(); });
 
 			if (weapons_count >= this->object->max_pickuped_weapons)
 			{
-				return;
+				continue;
 			}
 
 			STelekineticWeaponParams weapon_params
@@ -499,6 +553,7 @@ void CStateBurerAttackTele<Object>::SelectObjects()
 				.stalker_difficulty_error_angle = this->object->stalker_difficulty_error_angle,
 				.veteran_difficulty_error_angle = this->object->veteran_difficulty_error_angle,
 				.master_difficulty_error_angle = this->object->master_difficulty_error_angle,
+				.AimWhileRaising = true,
 			};
 
 			tele_obj = new STelekineticWeaponObject(weapon_params, tele_object_params);
@@ -515,7 +570,7 @@ void CStateBurerAttackTele<Object>::SelectObjects()
 		if (!tele_obj->can_be_picked_up())
 		{
 			xr_delete(tele_obj);
-			return;
+			continue;
 		}
 
 		this->object->CTelekinesis::append_tobject(tele_obj);

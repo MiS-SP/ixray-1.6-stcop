@@ -31,6 +31,7 @@ struct GAME_NEWS_DATA;
 class CActorCondition;
 class CAI_Stalker;
 class CInventoryItem;
+struct SPickParam;
 class CCustomOutfit;
 class CArmorBase;
 class CGameTaskRegistryWrapper;
@@ -44,6 +45,7 @@ class ENGINE_API CBlend;
 class CWeaponList;
 class CEffectorBobbing;
 class ActorStateEffects;
+class ActorWoundResponse;
 class CHolderCustom;
 class CUsableScriptObject;
 class CController;
@@ -345,6 +347,7 @@ private:
 
 	CHudAnimatorManager* m_hud_animator = nullptr;
 	ActorStateEffects* StateEffects = nullptr;
+	ActorWoundResponse* WoundResponse = nullptr;
 	u32 _jitter_time_remains = 0;
 	u32 _last_update_time = 0;
 	float m_last_camera_height = 0.0f;
@@ -428,6 +431,7 @@ private:
 	CHudAnimatorManager*	HudAnimator()			{ return m_hud_animator; }
 	void					StartAnimator			(const shared_str& section);
 	ActorStateEffects*		GetStateEffects			() const { return StateEffects; }
+	ActorWoundResponse*		GetWoundResponse		() const { return WoundResponse; }
 
 public:
 	void					detach_Vehicle			();
@@ -553,6 +557,7 @@ public:
 	CGameObject*			ObjectWeLookingAt			() {return m_pObjectWeLookingAt;}
 	CInventoryOwner*		PersonWeLookingAt			() {return m_pPersonWeLookingAt;}
 	const shared_str& GetDefaultActionForObject() const { return m_sDefaultObjAction; }
+	bool IsInPickupReach(CObject& Target, const Fvector& PickupPoint, const Fvector& RayOrigin) const;
 protected:
 	void ClearInteractionTarget();
 
@@ -580,8 +585,9 @@ protected:
 	float					m_fFeelGrenadeRadius;
 	float					m_fFeelGrenadeTime; 	//время гранаты (сек) после которого актер чувствует гранату
 
-	void					PickupModeUpdate	();
-	void					PickupModeUpdate_COD ();
+	bool CanSelectPickupItem(CInventoryItem& Item) const;
+	void PickupModeUpdate(CInventoryItem* DirectItem, const SPickParam& Aim);
+	CInventoryItem* FindAssistedPickupItem(const SPickParam& Aim, bool SkipAimedItem);
 
 	//////////////////////////////////////////////////////////////////////////
 	// Motions (передвижения актрера)

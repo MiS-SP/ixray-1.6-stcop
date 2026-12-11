@@ -719,6 +719,7 @@ protected:
 	virtual	void			FireTrace			(const Fvector& P, const Fvector& D);
 	virtual	void			FireTraceChamber			(const Fvector& P, const Fvector& D);
 	virtual float			GetWeaponDeterioration	();
+	void ApplyFiringWear(float CartridgeWear);
 
 	virtual void			FireStart			() {CShootingObject::FireStart();}
 	virtual void			FireEnd				();
@@ -747,6 +748,7 @@ public:
 	float					GetConditionDispersionFactor	() const;
 	float					GetConditionMisfireProbability	() const;
 	virtual	float			GetConditionToShow				() const;
+	double GetFiringWear() const { return FiringWear; }
 
 	IC virtual void SetNextState(u8 v) final override;
 
@@ -764,6 +766,7 @@ public:
 	void StopShooting();
 
 protected:
+	double FiringWear = 0.0;
 	bool					useLegacyMisfire = false;
 	//фактор увеличения дисперсии при максимальной изношености 
 	//(на сколько процентов увеличится дисперсия)

@@ -248,6 +248,23 @@ void CMissile::OnH_A_Chield()
 }
 
 
+bool CMissile::SendDeactivateItem(bool Force)
+{
+	const u8 NextState = GetNextState();
+	if (NextState >= eThrowCancel && NextState <= eThrowEnd)
+	{
+		const bool CanCancel = (NextState == eThrowStart || NextState == eReady) &&
+			cast_grenade() && H_Parent() && H_Parent()->cast_stalker();
+		if (!CanCancel)
+		{
+			return false;
+		}
+		m_throw = false;
+	}
+
+	return inherited::SendDeactivateItem(Force);
+}
+
 void CMissile::OnH_B_Independent(bool just_before_destroy) 
 {
 	inherited::OnH_B_Independent(just_before_destroy);
@@ -538,6 +555,11 @@ void CMissile::OnAnimationEnd(u8 state)
 		break;
 		case eThrowStart:
 		{
+			if (GetNextState() == eHiding)
+			{
+				break;
+			}
+
 			if (H_Parent() && !m_fake_missile && !H_Parent()->cast_missile())
 			{
 				spawn_fake_missile();

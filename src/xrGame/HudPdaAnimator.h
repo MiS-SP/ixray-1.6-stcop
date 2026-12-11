@@ -35,6 +35,13 @@ public:
 	virtual CHudPdaAnimator* cast_pda_animator() { return this; }
 	static float GetPDAScreen_kx();
 	static float GetPDAFontScale();
+	static const char* GetConfiguredSection();
+	static void SelectMode();
+	static bool Is3DMode() { return Selected3DMode; }
+
+private:
+	static inline bool Selected3DMode = false;
+	static inline float SelectedScreenKx = 1.0f;
 
 protected:
 	//void OnMotionMark(const motion_marks& mark);
@@ -60,26 +67,19 @@ protected:
 
 	float m_thumb_rot[2]{};
 	shared_str m_joystick_bone;
-	bool bButtonL = false;
-	bool bButtonR = false;
-	Fvector target_joystickrot, joystickrot;
-	float target_buttonpress, buttonpress;
-	u16 m_joystick;
+	u16 m_joystick = BI_NONE;
 
-	void ResetJoystick(bool bForce)
-	{
-		if (bForce)
-		{
-			joystickrot.set(0.f, 0.f, 0.f);
-			buttonpress = 0.f;
-		}
+private:
+	bool LeftButtonDown = false;
+	bool RightButtonDown = false;
+	Fvector2 CursorDelta;
+	Fvector2 FilteredInput;
+	Fvector2 JoystickTilt;
+	float ButtonPress = 0.f;
 
-		target_joystickrot.set(0.f, 0.f, 0.f);
-		target_buttonpress = 0.f;
-	}
+	void UpdateJoystick(bool AcceptInput);
 	static void JoystickCallback(CBoneInstance* B);
 
 public:
-	void MouseMovement(float x, float y);
-	bool OnMouseAction(float x, float y, EUIMessages mouse_action);
+	void OnMouseAction(EUIMessages MouseAction);
 };

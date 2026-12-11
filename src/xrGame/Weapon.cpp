@@ -5026,6 +5026,7 @@ float CWeapon::GetNightPPEFactor()
 void CWeapon::MakeWeaponKick(Fvector& pos, Fvector& dir)
 {
 	CCartridge c;
+	c.m_flags.zero();
 
 	c.param_s.buckShot = 1;
 	c.param_s.impair = 1.0f;

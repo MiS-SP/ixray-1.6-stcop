@@ -163,7 +163,7 @@ void ActorStateEffects::WritePasses()
 
 	for (const PassRef& Ref : OrderedPasses)
 	{
-		const float Intensity = Ref.Profile->GetIntensity();
+		const float Intensity = Ref.Profile->GetPassIntensity();
 		if (Intensity < EPS_L)
 		{
 			continue;
@@ -187,7 +187,7 @@ void ActorStateEffects::WritePasses()
 		Target.Textures = Source.Textures;
 		Target.Intensity = Intensity;
 		Target.Pulse = Ref.Profile->GetPulsePhase();
-		Target.Flash = Ref.Profile->UsesGeigerFlash() ? GeigerFlash : 0.f;
+		Target.Flash = Ref.Profile->GetFlash(GeigerFlash);
 		Target.ParamCount = Source.ParamCount;
 		std::copy_n(Source.Params, Source.ParamCount, Target.Params);
 	}

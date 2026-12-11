@@ -143,6 +143,17 @@ void CGrenade::net_Destroy()
 void CGrenade::OnH_B_Independent(bool just_before_destroy) 
 {
 	inherited::OnH_B_Independent(just_before_destroy);
+
+	// Detaching a spent grenade can bypass eThrowEnd when its owner dies.
+	if (!just_before_destroy && m_thrown)
+	{
+		m_thrown = false;
+		SetCanTake(false);
+		if (Local())
+		{
+			DestroyObject();
+		}
+	}
 }
 
 void CGrenade::OnH_A_Independent() 
@@ -221,17 +232,6 @@ void CGrenade::DiscardState()
 {
 	if(IsGameTypeSingle() && (GetState()==eReady || GetState()==eThrow) )
 		OnStateSwitch(eIdle);
-}
-
-bool CGrenade::SendDeactivateItem(bool Force)
-{
-	CActor* pActor = m_pInventory->GetOwner() ? m_pInventory->GetOwner()->cast_actor() : nullptr;
-	if (pActor && (GetState() == eReady || GetState() == eThrow))
-	{
-		return false;
-	}
-
-	return inherited::SendDeactivateItem(Force);
 }
 
 void CGrenade::Throw() 

@@ -52,6 +52,7 @@ struct STelekineticWeaponParams
 	f32 stalker_difficulty_error_angle;
 	f32 veteran_difficulty_error_angle;
 	f32 master_difficulty_error_angle;
+	bool AimWhileRaising = false;
 };
 
 struct STelekineticObjectParams
@@ -88,6 +89,7 @@ struct STelekineticObject
 	ref_sound sound_hold;
 	ref_sound sound_throw;
 	shared_str particle_sect;
+	bool HasStartedParticles = false;
 	
 	u32 time_raise_started;
 	u32 time_keep_started;
@@ -97,7 +99,7 @@ struct STelekineticObject
 	ETelekineticState state;
 	
 	STelekineticObject(const STelekineticObjectParams& tele_params);
-	virtual ~STelekineticObject() = default;
+	virtual ~STelekineticObject();
 
 	virtual void set_sound(const ref_sound& snd_hold, const ref_sound& snd_throw);
 	virtual void set_particle(shared_str& particles_sect);
@@ -153,7 +155,7 @@ struct STelekineticWeaponObject : STelekineticObject
 	
 	STelekineticWeaponParams weapon_params;
 	CWeaponMagazined* weapon;
-	float initial_weapon_condition;
+	double InitialConditionWithoutShotWear;
 
 	u32 weapon_phase_start_time = 0;
 	u32 weapon_next_phase_time = 0;
@@ -161,6 +163,7 @@ struct STelekineticWeaponObject : STelekineticObject
 	s8 backup_weapon_fire_mode = s8(-1);
 
 	STelekineticWeaponObject(const STelekineticWeaponParams& weapon_params, const STelekineticObjectParams& tele_params);
+	static bool CanUseWeapon(const CWeaponMagazined& Weapon);
 
 	void setup_local_weapon_things();
 	void restore_global_weapon_things();
@@ -179,6 +182,7 @@ struct STelekineticWeaponObject : STelekineticObject
 	 * По умолчанию - 10 градусов.
 	 */
 	bool is_enemy_tracing(float threshold = 10.f);
+	void raise(float ph_step) override;
 	void perform_keep_object(float ph_step) override;
 	bool can_be_thrown() override;
 	void release() override;
