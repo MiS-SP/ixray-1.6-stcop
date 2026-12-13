@@ -28,6 +28,7 @@
 #endif // MASTER_GOLD
 
 static const u32 fail_check_time	= 1000;
+static constexpr u32 ObstacleRetryDelay = 1000;
 
 stalker_movement_manager_obstacles::stalker_movement_manager_obstacles	(CAI_Stalker *object) :
 	inherited						(object),
@@ -66,6 +67,7 @@ CRestrictedObject *stalker_movement_manager_obstacles::create_restricted_object	
 
 void stalker_movement_manager_obstacles::rebuild_path				()
 {
+	level_path().invalidate_failed_info();
 	level_path().make_inactual		();
 	
 	// building level path
@@ -75,6 +77,24 @@ void stalker_movement_manager_obstacles::rebuild_path				()
 	// building detail path
 	set_build_path_at_once			();
 	update_path						();
+}
+
+bool stalker_movement_manager_obstacles::PrepareLevelPathRetry()
+{
+	if (BuildingDetour ||
+		(m_static_obstacles.active_query().area().empty() && m_dynamic_obstacles.active_query().area().empty()))
+	{
+		return false;
+	}
+
+	// An occupied passage can disconnect the route in the obstacle mask. Preserve
+	// level restrictions and let local avoidance handle the passage on approach.
+	ObstacleFallbackDestination = level_path_builder().dest_vertex_id();
+	ObstacleFallbackTime = Device.dwTimeGlobal;
+	m_static_obstacles.clear();
+	m_dynamic_obstacles.clear();
+	level_path().invalidate_failed_info();
+	return true;
 }
 
 bool stalker_movement_manager_obstacles::apply_border				(const obstacles_query &query)
@@ -118,7 +138,9 @@ bool stalker_movement_manager_obstacles::can_build_restricted_path	(const obstac
 	}
 
 
-	m_failed_to_build_path			= !ai().level_graph().Search(object().ai_location().level_vertex_id(),level_path().dest_vertex_id(),m_temp_path,type_max(float),0xFFFFFFFF,4096);
+	const u32 Limit = CRestrictedObjectObstacle::ObstacleSearchLimit;
+	m_failed_to_build_path = !ai().level_graph().Search(object().ai_location().level_vertex_id(), level_path().dest_vertex_id(),
+		m_temp_path, type_max(float), Limit, Limit);
 
 
 	remove_border					(query);
@@ -149,14 +171,30 @@ void stalker_movement_manager_obstacles::move_along_path_impl				(CPHMovementCon
 
 	m_static_obstacles.update		();
 
-	if (
+	// Rebuilding for the same obstacles on consecutive frames repeats the
+	// failed masked search even though the fallback route is still usable.
+	const bool WaitingToRetryObstacles = ObstacleFallbackDestination == level_path().dest_vertex_id() &&
+		Device.dwTimeGlobal - ObstacleFallbackTime < ObstacleRetryDelay &&
+		level_path().actual() && detail().actual();
+	if (!WaitingToRetryObstacles && (
 #ifndef MASTER_GOLD
 		(!psAI_Flags.test(aiObstaclesAvoidingStatic) &&
 			m_dynamic_obstacles.need_path_to_rebuild()
 		) ||
 #endif // MASTER_GOLD
-		m_static_obstacles.need_path_to_rebuild())
-		rebuild_path				();
+		m_static_obstacles.need_path_to_rebuild()))
+	{
+		if (!g_AsyncLevelPaths)
+		{
+			rebuild_path();
+		}
+		else if (!wait_for_distributed_computation() && !level_path_builder().HasAsyncSearch())
+		{
+			level_path().invalidate_failed_info();
+			level_path().make_inactual();
+			update_path();
+		}
+	}
 
 	if (!wait_for_distributed_computation() && move_along_path())
 	{
@@ -226,7 +264,12 @@ bool stalker_movement_manager_obstacles::TryBuildDetour(const CAI_Stalker& Block
 	// Keep this moving NPC in the obstacle mask only for the synchronous rebuild.
 	{
 		DetourQuery.swap(DynamicQuery);
-		const xr_scope_exit RestoreQuery([&] { DetourQuery.swap(DynamicQuery); });
+		BuildingDetour = true;
+		const xr_scope_exit RestoreQuery([&]
+		{
+			BuildingDetour = false;
+			DetourQuery.swap(DynamicQuery);
+		});
 		rebuild_path();
 	}
 	if (!level_path().failed() && !detail().failed() && detail().actual())
@@ -275,7 +318,7 @@ void stalker_movement_manager_obstacles::RecoverBlockedPath(CPHMovementControl& 
 		return;
 	}
 
-	if (LastDetourBlockerId != BlockerId)
+	if (LastDetourBlockerId != BlockerId && !level_path_builder().HasAsyncSearch())
 	{
 		LastDetourBlockerId = BlockerId;
 		if (TryBuildDetour(*Blocker))
@@ -401,3 +444,4 @@ void stalker_movement_manager_obstacles::on_death	( )
 	VERIFY								( m_doors_actor );
 	xr_delete							( m_doors_actor );
 }
+

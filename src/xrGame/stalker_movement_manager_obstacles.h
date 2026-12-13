@@ -40,6 +40,7 @@ private:
 
 private:
 	virtual	CRestrictedObject	*create_restricted_object	();
+	bool PrepareLevelPathRetry() override;
 
 public:
 	IC	CRestrictedObjectObstacle	&restricted_object		() const;
@@ -102,8 +103,12 @@ private:
 	u32							ProgressCheckTime = 0;
 	u32							LastPassageTime = 0;
 	u16							LastDetourBlockerId = u16(-1);
+	u32 ObstacleFallbackDestination = u32(-1);
+	u32 ObstacleFallbackTime = 0;
+	bool BuildingDetour = false;
 }; // class stalker_movement_manager_obstacles
 
 #include "stalker_movement_manager_obstacles_inline.h"
 
 #endif // #ifndef STALKER_MOVEMENT_MANAGER_OBSTACLES_H_INCLUDED
+
