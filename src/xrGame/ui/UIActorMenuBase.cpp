@@ -86,6 +86,8 @@ CUIActorMenuBase::CUIActorMenuBase()
 	m_ArtefactSlotsHighlight.clear();
 	LoadCallbackGlobals(m_isCanMoveToPartner, m_onCanMoveToPartner, "OnCanMoveToPartner");
 	LoadCallbackGlobals(m_isDonateCurrentItem, m_onDonateCurrentItem, "OnDonateCurrentItem");
+	LoadCallbackGlobals(m_isPropBoxAddItems, m_onPropBoxAddItems, "OnActorMenuPropBoxAddItems");
+	LoadCallbackGlobals(m_isPropBoxClicked, m_onPropBoxClicked, "OnActorMenuPropBoxClicked");
 	LoadCallbackGlobals(m_isInvBoxCanTakeItem, m_onInvBoxCanTakeItem, "OnInvBoxCanTakeItem");		// FFx0001
 	LoadCallbackGlobals(m_isInvBoxCanPlaceItem, m_onInvBoxCanPlaceItem, "OnInvBoxCanPlaceItem");	// FFx0001
 	LoadCallbackGlobals(m_isCanTake, m_onCanTake, "OnCanTake");
@@ -774,6 +776,7 @@ CUIDragDropListEx* CUIActorMenuBase::GetPrimaryDragDropList() const
 #define CLEAR_LIST(list) if (list) list->ClearAll(true);
 void CUIActorMenuBase::ClearAllLists()
 {
+	LastTransferItem = u16(-1);
 	InvalidateAllTransientCellRefs();
 
 	CLEAR_LIST(GetActorList())
@@ -1664,8 +1667,77 @@ void CUIActorMenuBase::UpdateGamepadLegend()
 	}
 }
 
-bool CUIActorMenuBase::OnMouseAction(float x, float y, EUIMessages mouse_action)
+bool CUIActorMenuBase::TransferStackAtCursor()
 {
+	const Fvector2 Position = GetUICursor().GetCursorPosition();
+	for (CUIDragDropListEx* List : {GetActorList(), GetPartnerList()})
+	{
+		if (!List || !List->IsShown() || !List->IsEnabled() || !List->HasCells())
+		{
+			continue;
+		}
+		Frect Area;
+		List->GetClientArea(Area);
+		if (!Area.in(Position.x, Position.y))
+		{
+			continue;
+		}
+		CUICellItem* Cell = List->GetItemAtPos(Position);
+		if (!Cell || !Cell->HasValidInventoryBinding())
+		{
+			break;
+		}
+		PIItem Item = static_cast<PIItem>(Cell->m_pData);
+		const bool FromActor = List == GetActorList();
+		if (FromActor != (Item->parent_id() == GetInventoryOwner()->object_id()))
+		{
+			return true;
+		}
+		if (LastTransferItem == Item->object_id() && LastTransferFromActor == FromActor)
+		{
+			return true;
+		}
+		LastTransferItem = Item->object_id();
+		LastTransferFromActor = FromActor;
+		const u32 Count = Cell->ChildsCount() + 1;
+		if (!FromActor)
+		{
+			SetCurrentItem(Cell);
+			TakeAllCurrentItem(Count);
+		}
+		else
+		{
+			for (u32 Index = 0; Index < Count; ++Index)
+			{
+				if (static_cast<PIItem>(Cell->m_pData)->parent_id() != GetInventoryOwner()->object_id() || !ToDeadBodyBag(Cell, false))
+				{
+					break;
+				}
+			}
+		}
+		return true;
+	}
+	LastTransferItem = u16(-1);
+	return false;
+}
+
+bool CUIActorMenuBase::OnMouseAction( float x, float y, EUIMessages mouse_action )
+{
+	const bool TransferGesture = mouse_action == WINDOW_MOUSE_MOVE || mouse_action == WINDOW_LBUTTON_DOWN || mouse_action == WINDOW_LBUTTON_DB_CLICK;
+	if (TransferGesture && m_currMenuMode == mmDeadBodySearch && (GetPartner() || GetInvBox()) &&
+		(pInput->iGetAsyncKeyState(SDL_SCANCODE_LCTRL) || pInput->iGetAsyncKeyState(SDL_SCANCODE_RCTRL)) &&
+		!GetMouseCapturer() && !CUIDragDropListEx::m_drag_item &&
+		!(m_UIPropertiesBox && m_UIPropertiesBox->IsShown()) && !(m_pItemDropAmountWnd && m_pItemDropAmountWnd->IsShown()))
+	{
+		if (TransferStackAtCursor() && mouse_action != WINDOW_MOUSE_MOVE)
+		{
+			return true;
+		}
+	}
+	else if (TransferGesture)
+	{
+		LastTransferItem = u16(-1);
+	}
 	if ((mouse_action == WINDOW_MOUSE_WHEEL_UP || mouse_action == WINDOW_MOUSE_WHEEL_DOWN) && IsWeaponInfoInputActive() && !m_ItemInfo->GetParent() && m_ItemInfo->CanScrollWeaponInfo())
 	{
 		if (mouse_action == WINDOW_MOUSE_WHEEL_UP)
@@ -1706,6 +1778,10 @@ bool CUIActorMenuBase::CanCycleWeaponAmmo()
 
 bool CUIActorMenuBase::OnKeyboardAction(int dik, EUIMessages keyboard_action)
 {
+	if (keyboard_action == WINDOW_KEY_PRESSED && (dik == SDL_SCANCODE_LCTRL || dik == SDL_SCANCODE_RCTRL))
+	{
+		LastTransferItem = u16(-1);
+	}
 	const bool IsAmmoPreviewActive = CanCycleWeaponAmmo();
 	if (dik == SDL_SCANCODE_TAB && IsAmmoPreviewActive)
 	{
