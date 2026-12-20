@@ -68,6 +68,10 @@ extern RHI_API Flags32 psDeviceFlags;
 extern RHI_API bool g_AMDAntiLag2Enabled;
 extern RHI_API Ivector2 HalfTarget;
 
+#ifdef IXR_WINDOWS
+RHI_API void SetD3D11FrameLatency(u32 Limit);
+#endif
+
 class RHI_API CRHI final
 {
 public:
@@ -91,6 +95,7 @@ public:
 	// D3D11 multicontext helpers (immediate/deferred)
 	void* GetImmediateContext();
 	void* CreateDeferredContext();
+	void* GetNativeD3D11Buffer(IRHIBuffer* Buffer) const;
 	void  ReleaseDeferredContext(void* context);
 
 	void ClearRawTarget(void* Target, ERTColor Transparent = ERTColor::Transparent);

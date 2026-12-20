@@ -178,6 +178,8 @@ CActor::CActor() : CEntityAlive(),current_ik_cam_shift(0)
 	m_fCamHeightFactor		= 0.87f;
 
 	m_fFallTime				=	s_fFallTime;
+	m_fJumpTime = 0.f;
+	m_fLandingTime = 0.f;
 	m_bAnimTorsoPlayed		=	false;
 
 	m_pPhysicsShell			=	nullptr;
@@ -798,8 +800,19 @@ struct playing_pred
 	}
 };
 
+bool CActor::IsWaitingForLevelStart() const
+{
+	return Device.dwPrecacheFrame != 0 && IsGameTypeSingle() && EngineExternal().ShadowOfChernobylMode();
+}
+
 void	CActor::Hit(SHit* pHDS)
 {
+	// Attacks already in flight can arrive before input is enabled.
+	if (IsWaitingForLevelStart() && pHDS->who && pHDS->who->cast_creature())
+	{
+		return;
+	}
+
 	bool b_initiated = pHDS->aim_bullet; // physics strike by poltergeist
 
 	pHDS->aim_bullet = false;
@@ -2148,6 +2161,7 @@ void CActor::UpdateCL()
 	Check_for_AutoPickUp();
 
 	cam_Update(Device.fTimeDelta, current_fov);
+	UpdateWorldAim();
 
 	if (Level().CurrentEntity() == this)
 	{
@@ -2897,12 +2911,47 @@ void CActor::shedule_Update	(u32 DT)
 }
 
 #include "debug_renderer.h"
+namespace
+{
+	IRenderVisual* GetActorHandVisual(CActor& Owner, const SActorMotions& Motions, Fmatrix& Transform)
+	{
+		if (auto* Prop = Motions.HandProp.Visual(Owner, Transform))
+		{
+			return Prop;
+		}
+		auto* Manager = Owner.HudAnimator();
+		auto* Pda = Manager ? Manager->PdaAnimator() : nullptr;
+		return Pda ? Pda->WorldVisual(Transform) : nullptr;
+	}
+}
+
 void CActor::renderable_Render()
 {
 	VERIFY(_valid(XFORM()));
 	inherited::renderable_Render();
 	CInventoryOwner::renderable_Render();
+	if (!HUDview())
+	{
+		Fmatrix Transform;
+		if (auto* Model = GetActorHandVisual(*this, *m_anims, Transform))
+		{
+			::Render->set_Transform(&Transform);
+			::Render->add_Visual(Model);
+			::Render->set_Transform(&XFORM());
+		}
+	}
 	VERIFY(_valid(XFORM()));
+}
+
+void CActor::CollectShadowVisuals(const ShadowVisualSink& Submit)
+{
+	inherited::CollectShadowVisuals(Submit);
+	CollectInventoryShadowVisuals(Submit, this == Actor());
+	Fmatrix Transform;
+	if (auto* Model = GetActorHandVisual(*this, *m_anims, Transform))
+	{
+		Submit(Model, Transform);
+	}
 }
 
 extern CUISequencer* g_tutorial;

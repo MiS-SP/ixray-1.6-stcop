@@ -36,6 +36,7 @@
 
 #include "UIWorldSpace.h"
 #include "PHSoundPlayer.h"
+#include "ik/IKLimbsController.h"
 
 extern MagicBox3 MagicMinBox (int iQuantity, const Fvector* akPoint);
 
@@ -780,24 +781,83 @@ bool CGameObject::TestServerFlag(u32 Flag) const
 	return					(m_server_flags.test(Flag));
 }
 
+void AttachmentCallback(IKinematics* Kinematics);
+void ActionCallback(IKinematics* Kinematics);
+
+namespace
+{
+	void ApplyPrimaryVisualCallbacks(IKinematics* Kinematics)
+	{
+		auto* Object = static_cast<CObject*>(Kinematics->GetUpdateCallbackParam());
+		if (!Object)
+		{
+			return;
+		}
+		for (auto Callback : static_cast<CGameObject*>(Object)->visual_callbacks())
+		{
+			if (Callback == AttachmentCallback || Callback == ActionCallback)
+			{
+				Callback(Kinematics);
+			}
+		}
+	}
+
+	IKinematics::WorldPoseCallbacks GetWorldPoseCallbacks(CGameObject& Object)
+	{
+		IKinematics::WorldPoseCallbacks Result;
+		for (auto Callback : Object.visual_callbacks())
+		{
+			if (TIKLimbsController::IsPoseOnlyCallback(Callback) && !Result.Pose)
+			{
+				Result.Pose = Callback;
+			}
+			else if (Callback == AttachmentCallback || Callback == ActionCallback)
+			{
+				Result.Primary = ApplyPrimaryVisualCallbacks;
+			}
+			else
+			{
+				// Unknown callbacks must keep the original synchronous ordering.
+				return {};
+			}
+			Result.Full = VisualCallback;
+		}
+		return Result;
+	}
+}
+
+static void UpdatePoseCallbackPolicy(CGameObject& Object)
+{
+	if (auto* Kinematics = PKinematics(Object.Visual()))
+	{
+		Kinematics->SetWorldPoseCallbacks(GetWorldPoseCallbacks(Object));
+	}
+}
+
 void CGameObject::add_visual_callback		(visual_callback *callback)
 {
 	VERIFY						(PKinematics(Visual()));
 	CALLBACK_VECTOR_IT			I = std::find(visual_callbacks().begin(),visual_callbacks().end(),callback);
 	VERIFY						(I == visual_callbacks().end());
 
-	if (m_visual_callback.empty())	SetKinematicsCallback(true);
-//		smart_cast<IKinematics*>(Visual())->Callback(VisualCallback,this);
-	m_visual_callback.push_back	(callback);
+	if (m_visual_callback.empty())
+	{
+		SetKinematicsCallback(true);
+	}
+	m_visual_callback.push_back(callback);
+	UpdatePoseCallbackPolicy(*this);
 }
 
 void CGameObject::remove_visual_callback	(visual_callback *callback)
 {
 	CALLBACK_VECTOR_IT			I = std::find(m_visual_callback.begin(),m_visual_callback.end(),callback);
 	VERIFY						(I != m_visual_callback.end());
-	m_visual_callback.erase		(I);
-	if (m_visual_callback.empty())	SetKinematicsCallback(false);
-//		smart_cast<IKinematics*>(Visual())->Callback(0,0);
+	m_visual_callback.erase(I);
+	if (m_visual_callback.empty())
+	{
+		SetKinematicsCallback(false);
+	}
+	UpdatePoseCallbackPolicy(*this);
 }
 
 void CGameObject::SetKinematicsCallback		(bool set)

@@ -154,6 +154,7 @@ public:
 
 	// Render
 	virtual void						renderable_Render			();
+	void CollectShadowVisuals(const ShadowVisualSink& Submit) override;
 	virtual bool						renderable_ShadowGenerate	();
 	virtual	void						feel_sound_new				(CObject* who, int type, CSound_UserDataPtr user_data, const Fvector& position, float power);
 	virtual	Feel::Sound*				dcast_FeelSound				()	{ return this;	}
@@ -247,6 +248,7 @@ public:
 	virtual	void OnPlayHeadShotParticle (NET_Packet P);
 
 	virtual void						Die				(CObject* who);
+	bool IsWaitingForLevelStart() const;
 	virtual	void						Hit				(SHit* pHDS);
 	virtual	void						PHHit			(SHit &H);
 	virtual float						CalcHitDamage	(SHit* pHDS);
@@ -483,6 +485,16 @@ public:
 	// callback на анимации модели актера
 	void					SetCallbacks		();
 	void					ResetCallbacks		();
+	float WorldGesture = 0.f;
+	void UpdateWorldAim();
+	Fvector WorldCameraTarget();
+	Fvector WorldAimRotation = zero_vel;
+	static void _BCL ClavicleCallback(CBoneInstance* Bone);
+	static void _BCL LeftClavicleCallback(CBoneInstance* Bone);
+	u16 WorldAimShoulder = BI_NONE;
+	u16 WorldAimItem = u16(-1);
+	static void _BCL WristCallback(CBoneInstance* Bone);
+	static void _BCL ThumbCallback(CBoneInstance* Bone);
 	static void		_BCL	Spin0Callback		(CBoneInstance*);
 	static void		_BCL	Spin1Callback		(CBoneInstance*);
 	static void		_BCL	ShoulderCallback	(CBoneInstance*);

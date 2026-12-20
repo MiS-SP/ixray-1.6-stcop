@@ -81,4 +81,3 @@ void XRay::Engine::GameThread()
 	PROF_STOP_THREAD();
 	Platform::SetThreadName("X-Ray Empty Task");
 }
-

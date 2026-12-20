@@ -248,27 +248,20 @@ public:
 };
 
 // console commands
-class CCC_GameDifficulty : public CCC_Token {
+class CCC_GameDifficulty : public CCC_Token
+{
 public:
-	CCC_GameDifficulty(const char* N) : CCC_Token(N, (u32*)&g_SingleGameDifficulty, difficulty_type_token) {};
-	virtual void Execute(const char* args) {
-		CCC_Token::Execute(args);
-		if (g_pGameLevel && Level().game) {
-			//#ifndef	DEBUG
-			if (!IsGameTypeSingle()) {
-				Msg("For this game type difficulty level is disabled.");
-				return;
-			};
-			//#endif
+	CCC_GameDifficulty(const char* Name) : CCC_Token(Name, (u32*)&g_SingleGameDifficulty, g_GameDifficultySettings.Available) {}
 
-			game_cl_Single* game = Level().game->cast_game_cl_single();
-			VERIFY(game);
-			game->OnDifficultyChanged();
-		}
-	}
-	virtual void	Info(TInfo& I)
+	void Execute(const char* Args) override
 	{
-		xr_strcpy(I, "game difficulty");
+		const int Id = get_token_id(tokens, Args);
+		if (Id < 0)
+		{
+			InvalidSyntax();
+			return;
+		}
+		g_GameDifficultySettings.Set(static_cast<ESingleGameDifficulty>(Id));
 	}
 };
 
@@ -2468,18 +2461,40 @@ public:
 	void Execute(const char* args) override
 	{
 		if (xr_strlen(args) > 0)
-			CCC_Mask32::Execute(args);
-		
-		if (!g_pGameLevel)
-			return;
-		
-		if (Actor() &&
-			Actor()->character_physics_support() &&
-			Actor()->character_physics_support()->movement()->CharacterExist() &&
-			!value->test(AF_NO_CLIP))
 		{
-			Actor()->character_physics_support()->movement()->EnableCharacter();
+			CCC_Mask32::Execute(args);
 		}
+
+		if (!g_pGameLevel || GetValue())
+		{
+			return;
+		}
+
+		CActor* CurrentActor = Actor();
+		if (!CurrentActor || !CurrentActor->character_physics_support())
+		{
+			return;
+		}
+
+		auto* Movement = CurrentActor->character_physics_support()->movement();
+		if (!Movement->CharacterExist())
+		{
+			return;
+		}
+
+		if (Movement->bNonInteractiveMode && IsGameTypeSingle() && CurrentActor->g_Alive() && !CurrentActor->animation_movement_controlled())
+		{
+			Movement->SetNonInteractive(false);
+
+			const u32 Box = Movement->BoxID();
+			CurrentActor->SetMovementState(ACTOR_DEFS::eReal, ACTOR_DEFS::mcCrouch, Box == 1 || Box == 2);
+
+			const Fmatrix Transform = CurrentActor->XFORM();
+			CurrentActor->ForceTransform(Transform);
+			return;
+		}
+
+		Movement->EnableCharacter();
 	}
 };
 
@@ -2669,6 +2684,7 @@ void CCC_RegisterCommands()
 	CMD1(CCC_MemStats, "stat_memory");
 	// game
 	CMD3(CCC_Mask32, "g_crouch_toggle", &psActorFlags, AF_CROUCH_TOGGLE);
+	g_GameDifficultySettings.Load();
 	CMD1(CCC_GameDifficulty, "g_game_difficulty");
 
 	CMD3(CCC_Mask32, "g_backrun", &psActorFlags, AF_RUN_BACKWARD);

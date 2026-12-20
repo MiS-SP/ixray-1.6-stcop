@@ -40,12 +40,7 @@ const u32 need_look_back_time_interval = 2000;
 
 MotionID CStalkerAnimationManager::aim_animation(const u32& slot, const xr_vector<CAniVector>& animation, const u32& index) const
 {
-	if (!m_special_danger_move)
-	{
-		return (animation[6].A[index]);
-	}
-
-	if (slot != 2)
+	if (!m_special_danger_move || slot != 2 || body_state() != eBodyStateStand)
 	{
 		return (animation[6].A[index]);
 	}
@@ -356,7 +351,18 @@ MotionID CStalkerAnimationManager::assign_torso_animation()
 	{
 		if (!strapped())
 		{
-			return (weapon_animation(object_slot(), body_state));
+			const MotionID Base = weapon_animation(object_slot(), body_state);
+			if (!m_weapon->IsHidden() && (body_state == eBodyStateStand || body_state == eBodyStateCrouch))
+			{
+				const auto& World = m_data_storage->World;
+				const MotionID Selected = World.SelectWeapon(Base, *m_weapon, body_state == eBodyStateCrouch);
+				if (Selected != torso().animation())
+				{
+					World.TraceMotion(*object().cName(), Selected);
+				}
+				return Selected;
+			}
+			return Base;
 		}
 
 		return (no_object_animation(body_state));

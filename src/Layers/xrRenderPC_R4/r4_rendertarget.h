@@ -3,6 +3,7 @@
 #include "../xrRender/ColorMapManager.h"
 #include "../xrRender/ScreenPostProcessTypes.h"
 #include "../xrRender/actor_state_fx_shaders.h"
+#include "SpotLightRecording.h"
 
 class light;
 struct SPPInfo;
@@ -16,6 +17,9 @@ struct SPPInfo;
 
 class CRenderTarget		: public IRender_Target
 {
+	friend class SpotLightRecording;
+	xr_unique_ptr<SpotLightRecording> SpotLightRecorder;
+
 private:
 	u32							dwWidth;
 	u32							dwHeight;
@@ -26,7 +30,22 @@ private:
 	IRHIBuffer* SunHOMVertices = nullptr;
 	u32 SunHOMTriangleCount = 0;
 	bool SunHOMPrepared = false;
+
+	static constexpr float SpotShadowBorder = 1.0f;
+	static RHIViewport GetSpotShadowSamplingViewport(const light& Light);
+	static Fmatrix GetSpotShadowTexelAdjust(const light& Light);
+	static Fvector4 GetSpotShadowUvBounds(const Fmatrix& TexelAdjust);
 public:
+	bool BeginSpotLightPages(CRender& Renderer);
+	u32 FirstNormalLightMarker(bool DrawSun) const;
+	std::optional<SpotLightRecording::PagePlan> AddSpotLightPage(CRender& Renderer, std::span<light* const> Page,
+		u32 FirstMarker, std::span<light* const> Leading);
+	void SubmitSpotLightPages();
+	std::optional<SpotLightRecording::PagePlan> PrepareSpotLightPage(CRender& Renderer, std::span<light* const> Page,
+		u32 FirstMarker, std::span<light* const> Leading);
+	u32 TryExecuteSpotLightPage(CRender& Renderer, const SpotLightRecording::PagePlan& Plan,
+		std::span<light* const> Lights, std::span<light* const> Leading = {});
+
 	enum	eStencilOptimizeMode
 	{
 		SO_Light = 0,	//	Default
@@ -107,6 +126,10 @@ public:
 	IRHISurface*				rt_smap_depth_sun_tex;
 	IRHIDepthStencilView*		rt_smap_depth_sun_dsv[3];
 	ref_texture					rt_smap_depth_sun;
+	xr_array<ID3D11Texture2D*, 3> SunStaticDepth{};
+	bool SaveSunDepth(u32 Index);
+	void RestoreSunDepth(u32 Index);
+	void ReleaseSunDepth();
 
 	// 
 	ref_rt						rt_Accumulator;		// 64bit		(r,g,b,specular)
@@ -381,7 +404,7 @@ public:
 	void						phase_ssao				();
 	void						phase_downsamp			();
 	void						phase_wallmarks			();
-	void						phase_smap_direct		(light* L,	u32 sub_phase);
+	void						phase_smap_direct		(light* L,	u32 sub_phase, bool ClearDepth = true);
 	void						phase_smap_direct_tsh	(light* L,	u32 sub_phase);
 	void						phase_smap_spot_clear	();
 	void						phase_smap_spot			(light* L);
@@ -407,7 +430,7 @@ public:
 	void						accum_direct_cascade	();
 	void						accum_direct_volumetric	();
 	void						accum_point				(light* L);
-	void						accum_spot				(light* L);
+	void						accum_spot				(light* L, bool UseShadow = true);
 	void						accum_reflected			(light* L);
 	//	Igor: for volumetric lights
 	void						accum_volumetric		(light* L);
@@ -421,7 +444,7 @@ public:
 	//==========================================================
 	void						phase_bloom_downsample();
 	void						phase_bloom_upsample();
-	void						phase_new_luminance();
+	void						phase_new_luminance(bool BloomEnabled);
 	void						phase_new_dof();
 	//==========================================================
 

@@ -207,6 +207,9 @@ protected:
 	u16 ChildIDX = u16(-1);
 	bool progressive_mesh = false;
 	bool visible = true;
+#if RENDER == R_R4
+	xr_shared_ptr<const xr_vector<FSlideWindow>> ShadowLodWindows;
+#endif
 	// render-mode specifics
 	union {
 		struct {			// soft-skinning only
@@ -218,13 +221,20 @@ protected:
 		u32					RMS_bonecount;		// skinning, maximal bone ID
 	};
 
-	void _Render_soft(ref_geom& hGeom, u32 vCount, u32 iOffset, u32 pCount);
+	void _Render_soft(ref_geom& hGeom, u32 vCount, u32 iOffset, u32 pCount, const Fmatrix* Pose);
 	void _Render(ref_geom& hGeom, u32 vCount, u32 iOffset, u32 pCount);
 	void _Load(const char* N, IReader *data, u32& dwVertCount);
 	void _Load_hw(void* data);
 	void _CollectBoneFaces();
 	void _DuplicateIndices(IReader* data);
 public:
+	#if RENDER == R_R4
+	CKinematics* GetSkeleton() const { return Parent; }
+	bool IsVisibleInWorldPose(const CKinematics::RenderPose& Pose) const
+	{
+		return ChildIDX < Pose.ChildVisibility.size() && Pose.ChildVisibility[ChildIDX] != 0;
+	}
+#endif
 	ICF u16 get_child_id() { return ChildIDX; };
 	ICF void set_simple_visible(bool val) { visible = val; };
 	ICF bool get_simple_visible() { return visible; };
@@ -244,6 +254,18 @@ public:
 		return false;
 	}
 
+#if RENDER == R_R4
+	u16 GetHardwareShadowBoneCount() const
+	{
+		return RenderMode >= RM_SKINNING_1B && RenderMode <= RM_SKINNING_4B ? u16(RMS_bonecount) : 0;
+	}
+
+	const auto& GetShadowLodWindows() const { return ShadowLodWindows; }
+#endif
+	static u32 SelectLodWindow(float Lod, u32 WindowCount)
+	{
+		return iFloor((1.f - clampr(Lod, 0.f, 1.f)) * float(WindowCount - 1) + 0.5f);
+	}
 	bool has_visible_bones();
 	CSkeletonX(bool val) : progressive_mesh(val) {}
 

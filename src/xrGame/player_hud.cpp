@@ -458,34 +458,29 @@ void attachable_hud_item::update_hud_additional(Fmatrix& trans)
 	trans.transform_tiny(m_collision_box.m_translate, m_measures.m_collision_params.obb_pos);
 	m_collision_box.m_rotate.set(trans);
 
-	CDB::COLLIDER xrc;
-	xrc.obb_options(CDB::OPT_FULL_TEST);
-	xrc.obb_query(Level().ObjectSpace.GetStaticModel(), m_collision_box);
+	CollisionQuery.r_clear();
+	CollisionQuery.obb_options(CDB::OPT_FULL_TEST);
+	CollisionQuery.obb_query(Level().ObjectSpace.GetStaticModel(), m_collision_box);
 
-	float nearest_obb_dist = 1000.0f;
-
-	for (CDB::RESULT& result : xrc.r_vec())
+	float NearestDistanceSquared = 1.f;
+	for (CDB::RESULT& Result : CollisionQuery.r_vec())
 	{
-		SGameMtl* pMtl = GMLib.GetMaterialByIdx(result.material);
-		if (pMtl && (pMtl->Flags.is(SGameMtl::flPassable) || pMtl->Flags.is(SGameMtl::flActorObstacle)))
+		SGameMtl* Material = GMLib.GetMaterialByIdx(Result.material);
+		if (Material && (Material->Flags.is(SGameMtl::flPassable) || Material->Flags.is(SGameMtl::flActorObstacle)))
 		{
 			continue;
 		}
 
-		m_collision_box.FindContactsClipping(result.verts, [](const Fvector& contact, void* user_data)
+		m_collision_box.FindContactsClipping(Result.verts, [](const Fvector& Contact, void* Data)
 		{
-			float& nearest_obb_dist = *(float*)user_data;
-			float to_cam_dist = Device.vCameraPosition.distance_to(contact);
-			if (to_cam_dist < nearest_obb_dist)
-			{
-				nearest_obb_dist = to_cam_dist;
-			}
-
-		}, &nearest_obb_dist);
+			float& DistanceSquared = *static_cast<float*>(Data);
+			DistanceSquared = std::min(DistanceSquared, Device.vCameraPosition.distance_to_sqr(Contact));
+		}, &NearestDistanceSquared);
 	}
-	clamp(nearest_obb_dist, 0.0f, 1.0f);
 
-	float fContactK = 1.0f - ((nearest_obb_dist - m_measures.m_collision_params.dist_min) / (m_measures.m_collision_params.dist_max - m_measures.m_collision_params.dist_min));
+	const float NearestDistance = _sqrt(NearestDistanceSquared);
+
+	float fContactK = 1.0f - ((NearestDistance - m_measures.m_collision_params.dist_min) / (m_measures.m_collision_params.dist_max - m_measures.m_collision_params.dist_min));
 
 	clamp(fContactK, 0.0f, 1.0f);
 
@@ -557,6 +552,18 @@ void attachable_hud_item::setup_firedeps(firedeps& fd)
 		m_item_transform.transform_tiny	(fd.vLastSP);
 		VERIFY(_valid(fd.vLastSP));
 	}
+}
+
+bool attachable_hud_item::GetAdditionalShellPoint(const shared_str& PointKey, Fvector& Point) const
+{
+	const auto Offset = m_measures.m_additional_shell_points.find(PointKey);
+	if (Offset == m_measures.m_additional_shell_points.end())
+	{
+		return false;
+	}
+
+	m_item_transform.transform_tiny(Point, Offset->second);
+	return true;
 }
 
 void hud_item_measures::hud_hands_positions::Load(const shared_str& section, bool is_16x9)
@@ -721,6 +728,19 @@ void hud_item_measures::load(const shared_str& sect_name, IKinematics* K, bool c
 	else
 	{
 		m_shell_point_offset.set(0, 0, 0);
+	}
+
+	m_additional_shell_points.clear();
+	for (const auto& [Key, Value] : pSettings->r_section(sect_name).Data)
+	{
+		if (Key.size() && Value.size() && xr_string_view(Key.c_str()).starts_with("additional_shell_point_"))
+		{
+			const Fvector Offset = pSettings->r_fvector3(sect_name, *Key);
+			if (_valid(Offset))
+			{
+				m_additional_shell_points.emplace(Key, Offset);
+			}
+		}
 	}
 
 	m_inertion_params.m_tendto_speed = READ_IF_EXISTS(pSettings, r_float, sect_name, "inertion_tendto_speed", 1.0f);

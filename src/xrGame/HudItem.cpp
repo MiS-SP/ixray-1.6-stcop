@@ -10,6 +10,7 @@
 #include "Inventory.h"
 #include "../xrEngine/CameraBase.h"
 #include "../xrEngine/SkeletonMotions.h"
+#include <algorithm>
 #include "../../xrUI/ui_base.h"
 #include "HUDManager.h"
 #include "../xrScripts/script_callback_ex.h"
@@ -472,9 +473,21 @@ void CHudItem::UpdateHudAdditonal(Fmatrix& trans)
 	trans.mulB_43(hud_inertia);
 }
 
+namespace
+{
+	constexpr bool ReachedMotionMarkStart(float Start, float Previous, float Current)
+	{
+		return Current > Previous && Start <= Current && (Start > Previous || (Start == 0.f && Previous == 0.f));
+	}
+
+	static_assert(ReachedMotionMarkStart(0.25f, 0.2f, 0.3f));
+	static_assert(!ReachedMotionMarkStart(0.25f, 0.25f, 0.3f));
+	static_assert(ReachedMotionMarkStart(0.f, 0.f, 0.01f));
+}
+
 void CHudItem::UpdateCL()
 {
-	if (!m_bSwitchSprint && !cast_custom_device() && m_eAnimationsFlags.test(EAnimationsFlags::af_sprint_in_out) && GetState() == eIdle && GetNextState() == eIdle && HudItemData() && MovingAnimAllowedNow())
+	if (!m_bSwitchSprint && !cast_custom_device() && m_eAnimationsFlags.test(EAnimationsFlags::af_sprint_in_out) && !IsPending() && HudItemData() && MovingAnimAllowedNow())
 	{
 		if (CActor* Actor = object().H_Parent() ? object().H_Parent()->cast_actor() : nullptr; Actor && (Actor->GetMovementState(eReal) & ACTOR_DEFS::EMoveCommand::mcSprint))
 		{
@@ -494,14 +507,10 @@ void CHudItem::UpdateCL()
 
 				for (auto& M : marks)
 				{
-					if (M.is_empty())
-					{
-						continue;
-					}
-
-					auto Iprev = M.pick_mark(motion_prev_time);
-					auto Icurr = M.pick_mark(motion_curr_time);
-					if (Iprev == nullptr && Icurr != nullptr)
+					if (std::ranges::any_of(M.intervals, [motion_prev_time, motion_curr_time](const motion_marks::interval& Interval)
+						{
+							return ReachedMotionMarkStart(Interval.first, motion_prev_time, motion_curr_time);
+						}))
 					{
 						OnMotionMark(m_startedMotionState, M);
 					}
@@ -990,12 +999,6 @@ void CHudItem::OnMovementChanged(ACTOR_DEFS::EMoveCommand cmd)
 
 bool CHudItem::TryStartSprint()
 {
-	auto Busy = [](const CHudItem* Item)
-	{
-		const u8 NextState = Item->GetNextState();
-		return NextState != eSprintEnd && (Item->IsPending() || NextState > eLastBaseState || Item->GetState() != NextState);
-	};
-
 	CHudItem* Partner = nullptr;
 	if (HudItemData() && GetHUDmode())
 	{
@@ -1011,33 +1014,41 @@ bool CHudItem::TryStartSprint()
 	CHudItem* PairedDevice = cast_custom_device() ? this : (Partner && Partner->cast_custom_device() ? Partner : nullptr);
 	CHudItem* Main = PairedDevice == this ? Partner : this;
 
-	if (Main ? !Main->m_bSwitchSprint && Busy(Main) : Busy(this))
+	if (!Main && IsPending())
 	{
 		return false;
 	}
 
-	const u8 PairedState = PairedDevice ? PairedDevice->GetNextState() : u8(eHidden);
-
-	if (PairedDevice && PairedDevice != this && PairedState == eShowing && PairedDevice->m_eAnimationsFlags.test(EAnimationsFlags::af_sprint_in_out))
+	const auto Start = [](CHudItem* Item)
 	{
-		return false;
+		const u8 NextState = Item->GetNextState();
+		if (!Item->m_bSwitchSprint && Item->m_eAnimationsFlags.test(EAnimationsFlags::af_sprint_in_out) && !Item->IsZoomed() && NextState != eHiding && NextState != eHidden)
+		{
+			Item->m_bSwitchSprint = true;
+			Item->SwitchState(eSprintStart);
+		}
+	};
+
+	if (Main && !Main->m_bSwitchSprint && Main->m_eAnimationsFlags.test(EAnimationsFlags::af_sprint_in_out) && !Main->IsZoomed())
+	{
+		if (Main->IsPending() || (PairedDevice && PairedDevice->GetNextState() == eShowing))
+		{
+			return false;
+		}
+
+		if (PairedDevice)
+		{
+			PairedDevice->m_bSwitchSprint = false;
+		}
+		Start(Main);
 	}
 
-	const bool Started = !m_bSwitchSprint;
-
-	if (Main && !Main->m_bSwitchSprint && (Main == this || (Main->m_eAnimationsFlags.test(EAnimationsFlags::af_sprint_in_out) && !Main->IsZoomed())))
+	if (PairedDevice)
 	{
-		Main->m_bSwitchSprint = true;
-		Main->SwitchState(eSprintStart);
+		Start(PairedDevice);
 	}
 
-	if (PairedDevice && !PairedDevice->m_bSwitchSprint && PairedDevice->m_eAnimationsFlags.test(EAnimationsFlags::af_sprint_in_out) && PairedState != eShowing && PairedState != eHiding && PairedState != eHidden)
-	{
-		PairedDevice->m_bSwitchSprint = true;
-		PairedDevice->SwitchState(eSprintStart);
-	}
-
-	return Started && m_bSwitchSprint;
+	return m_bSwitchSprint;
 }
 
 attachable_hud_item* CHudItem::HudItemData()

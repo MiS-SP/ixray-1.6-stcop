@@ -425,8 +425,10 @@ class CCC_Disconnect : public IConsole_Command
 {
 public:
 	CCC_Disconnect(const char* N) : IConsole_Command(N) { bEmptyArgsHandled = true; }
-	virtual void Execute(const char* args) {
-		g_pEventManager->Event.Defer("KERNEL:disconnect");
+	virtual void Execute(const char* args)
+	{
+		const bool SkipMenu = args && xr_strcmp(args, "no_menu") == 0;
+		g_pEventManager->Event.Defer("KERNEL:disconnect", SkipMenu);
 	}
 };
 
@@ -683,6 +685,10 @@ extern float fps_smoothing_alpha;
 
 extern bool use_smoothed_delta;
 
+#ifdef IXR_WINDOWS
+bool g_BorderlessWindow = false;
+#endif
+
 #ifdef IXRAY_PROFILER
 class CCC_Profiler : public IConsole_Command
 {
@@ -789,6 +795,9 @@ void CCC_Register()
 	CMD3(CCC_Mask32,		"rs_v_sync",			&psDeviceFlags,		rsVSync				);
 	CMD2(CCC_Boolean, "rs_amd_antilag2", &g_AMDAntiLag2Enabled);
 	
+#ifdef IXR_WINDOWS
+	CMD2(CCC_Boolean, "rs_borderless", &g_BorderlessWindow);
+#endif
 #ifdef MASTER_GOLD
 	CMD3(CCC_Mask32, "rs_fullscreen", &psDeviceFlags, rsFullscreen);
 #endif // MASTER_GOLD
