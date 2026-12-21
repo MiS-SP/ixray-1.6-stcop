@@ -532,10 +532,25 @@ CObject*	CObjectList::Create				( const char*	name	)
 	return						O;
 }
 
+// Temporary NPC_TRACE. Do not query the game or the server during client teardown.
+// static void TraceNpcClientRemoval(const char* Event, CObject* Object)
+// {
+// 	auto* Npc = Object->cast_creature();
+// 	if (!Npc)
+// 	{
+// 		return;
+// 	}
+
+// 	Msg("[NPC_TRACE] t=%u frame=%u event=%s id=%u instance=%p name=%s pos=(%.2f,%.2f,%.2f) visible=%d enabled=%d",
+// 		Device.dwTimeGlobal, Device.dwFrame, Event, u32(Object->ID()), static_cast<void*>(Npc),
+// 		*Object->cName(), VPUSH(Object->Position()), int(Object->getVisible()), int(Object->getEnabled()));
+// }
+
 void		CObjectList::Destroy			( CObject*	O		)
 {
 	if (0==O)								return;
 	net_Unregister							(O);
+	// TraceNpcClientRemoval("client_destroy", O);
 
 	if ( !Device.Paused() ) {
 		if ( !m_crows[1].empty() ) {
@@ -641,6 +656,7 @@ void CObjectList::register_object_to_destroy(CObject *object_to_destroy)
 {
 	VERIFY					(!registered_object_to_destroy(object_to_destroy));
 //	Msg("CObjectList::register_object_to_destroy [%x]", object_to_destroy);
+	// TraceNpcClientRemoval("destroy_queued", object_to_destroy);
 	destroy_queue.push_back	(object_to_destroy);
 
 	Objects::iterator it	= objects_active.begin();

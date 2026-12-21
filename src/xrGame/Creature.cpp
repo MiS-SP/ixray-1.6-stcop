@@ -585,6 +585,8 @@ void CCreature::HitSignal(float /**perc/**/, Fvector& /**vLocalDir/**/, CObject*
 
 void CCreature::Die	(CObject* who)
 {
+	// Msg("[NPC_TRACE] t=%u frame=%u event=death id=%u name=%s killer=%d pos=(%.2f,%.2f,%.2f)",
+	// 	Device.dwTimeGlobal, Device.dwFrame, u32(ID()), *cName(), who ? int(who->ID()) : -1, VPUSH(Position()));
 	inherited::Die			(who);
 	//Level().RemoveMapLocationByID(this->ID());
 	SetActorVisibility	(ID(),0.f);
@@ -677,6 +679,9 @@ bool CCreature::net_Spawn	(CSE_Abstract* DC)
 	else
 		SpatialComponent->type |= ESPATIAL_TYPE::AI_ALIVE;
 
+	// Msg("[NPC_TRACE] t=%u frame=%u event=client_spawn id=%u instance=%p name=%s section=%s squad=%u alive=%d pos=(%.2f,%.2f,%.2f)",
+	// 	Device.dwTimeGlobal, Device.dwFrame, u32(ID()), static_cast<void*>(this), *cName(), *cNameSect(),
+	// 	u32(E->m_group_id), int(g_Alive()), VPUSH(Position()));
 	return true;
 }
 

@@ -45,6 +45,25 @@ struct remove_non_savable_predicate {
 	}
 };
 
+// Temporary NPC_TRACE. The registry can already be torn down on final release.
+// static void TraceNpcALife(const char* Event, CSE_ALifeDynamicObject& Object,
+// 	const CSE_ALifeCreatureActor* ActorObject = nullptr, ALife::_OBJECT_ID SquadHint = ALife::INVALID_OBJECT_ID)
+// {
+// 	const auto* Member = Object.cast_monster_abstract();
+// 	if (!Member)
+// 	{
+// 		return;
+// 	}
+
+// 	const auto SquadId = SquadHint == ALife::INVALID_OBJECT_ID ? Member->m_group_id : SquadHint;
+// 	const float Distance = ActorObject ? Object.o_Position.distance_to(ActorObject->o_Position) : -1.f;
+// 	Msg("[NPC_TRACE] t=%u frame=%u event=%s id=%u squad=%u section=%s alive=%d online=%d "
+// 		"server_pos=(%.2f,%.2f,%.2f) lv=%u gv=%u server_dist=%.1f",
+// 		Device.dwTimeGlobal, Device.dwFrame, Event, u32(Object.ID), u32(SquadId), *Object.s_name,
+// 		int(Member->g_Alive()), int(Object.m_bOnline), VPUSH(Object.o_Position), u32(Object.m_tNodeID),
+// 		u32(Object.m_tGraphID), Distance);
+// }
+
 CALifeSwitchManager::~CALifeSwitchManager	()
 {
 }
@@ -60,6 +79,7 @@ void CALifeSwitchManager::add_online(CSE_ALifeDynamicObject *object, bool update
 			(Member ? Member->m_group_id : ALife::INVALID_OBJECT_ID);
 		object->m_bOnline = false;
 		objects().QueueDeferredOnline(object->ID, GroupId);
+		// TraceNpcALife("online_wait_removal", *object, graph().actor(), GroupId);
 		return;
 	}
 #ifdef IXRAY_PROFILER_TRACY
@@ -92,6 +112,7 @@ void CALifeSwitchManager::add_online(CSE_ALifeDynamicObject *object, bool update
 	}
 
 	object->m_bOnline				= true;
+	// TraceNpcALife("add_online", *object, graph().actor(), SquadHint);
 
 	NET_Packet						tNetPacket;
 	CSE_Abstract					*l_tpAbstract = smart_cast<CSE_Abstract*>(object);
@@ -117,6 +138,7 @@ void CALifeSwitchManager::add_online(CSE_ALifeDynamicObject *object, bool update
 void CALifeSwitchManager::remove_online(CSE_ALifeDynamicObject *object, bool update_registries)
 {
 	PROF_EVENT("ALife/remove_online");
+	// TraceNpcALife("remove_online", *object, graph().actor());
 #ifdef IXRAY_PROFILER_TRACY
 	if (object->s_name.size() != 0)
 	{
@@ -283,6 +305,9 @@ void CALifeSwitchManager::ConsiderSquadOffline(CSE_ALifeOnlineOfflineGroup& Squa
 	if (Decision == SquadOfflineDecision::Immediate || !QuestSquadOfflineStagingEnabled ||
 		!ShouldPaceOnlineTransition(Squad) || !CanStageQuestSquad(Squad))
 	{
+		// Msg("[NPC_TRACE] t=%u frame=%u event=squad_offline squad=%u section=%s reason=%s limit=%.1f",
+		// 	Device.dwTimeGlobal, Device.dwFrame, u32(Squad.ID), *Squad.s_name,
+		// 	Decision == SquadOfflineDecision::Immediate ? "cannot_switch_online" : "distance", offline_distance());
 		switch_offline(&Squad);
 		return;
 	}
@@ -302,6 +327,8 @@ void CALifeSwitchManager::ConsiderSquadOffline(CSE_ALifeOnlineOfflineGroup& Squa
 		}
 		const auto Position = DeferredOfflineSquads.insert(DeferredOfflineSquads.end(), {Squad.ID, &Squad, {}});
 		DeferredOfflineById.emplace(Squad.ID, Position);
+		// Msg("[NPC_TRACE] t=%u frame=%u event=offline_queued squad=%u section=%s reason=distance limit=%.1f",
+		// 	Device.dwTimeGlobal, Device.dwFrame, u32(Squad.ID), *Squad.s_name, offline_distance());
 	}
 }
 
@@ -387,6 +414,8 @@ void CALifeSwitchManager::CancelDeferredOffline(ALife::_OBJECT_ID SquadId, bool 
 		return;
 	}
 
+	// Msg("[NPC_TRACE] t=%u frame=%u event=offline_dequeued squad=%u restore=%d retired=%u",
+	// 	Device.dwTimeGlobal, Device.dwFrame, u32(SquadId), int(RestoreOnlineMembers), u32(Entry->second->RetiredMembers.size()));
 	const auto Position = Entry->second;
 	auto* SquadObject = RestoreOnlineMembers && !Position->RetiredMembers.empty() ?
 		objects().object(SquadId, true) : nullptr;
@@ -448,6 +477,9 @@ void CALifeSwitchManager::CompleteDeferredOfflineClientRemoval()
 	}
 
 	PROF_EVENT("ALife/CompleteDeferredOffline");
+	// Msg("[NPC_TRACE] t=%u frame=%u event=offline_removal_done id=%u squad=%u dispatch_frame=%u",
+	// 	Device.dwTimeGlobal, Device.dwFrame, u32(PendingOfflineRemoval.MemberId), u32(PendingOfflineRemoval.SquadId),
+	// 	PendingOfflineRemoval.Frame);
 #ifdef IXRAY_PROFILER_TRACY
 	string128 Details;
 	xr_sprintf(Details, "squad=%u member=%u objects=%u dispatch=%u", u32(PendingOfflineRemoval.SquadId),
@@ -553,6 +585,9 @@ void CALifeSwitchManager::DrainDeferredOffline()
 		LastDeferredOfflineFrame = Device.dwFrame;
 
 		PROF_EVENT("ALife/DrainDeferredOffline");
+		// Msg("[NPC_TRACE] t=%u frame=%u event=drain_offline id=%u squad=%u remaining=%u objects=%u",
+		// 	Device.dwTimeGlobal, Device.dwFrame, u32(MemberId), u32(Id), u32(OnlineMembers.size()),
+		// 	u32(PendingOfflineRemoval.Objects.size()));
 #ifdef IXRAY_PROFILER_TRACY
 		string128 Details;
 		xr_sprintf(Details, "squad=%u member=%u objects=%u", u32(Id), u32(MemberId), u32(PendingOfflineRemoval.Objects.size()));
@@ -981,6 +1016,7 @@ void CALifeSwitchManager::CompleteSquadClientPacketDrain()
 
 void CALifeSwitchManager::OnFinalSquadObjectRelease(CSE_ALifeDynamicObject& Object)
 {
+	// TraceNpcALife("final_release", Object);
 	const bool IsSquad = Object.cast_online_offline_group() || Object.cast_group_abstract();
 	if (!IsSquad && Object.cast_monster_abstract())
 	{

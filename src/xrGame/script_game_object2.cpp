@@ -403,6 +403,7 @@ void CScriptGameObject::SetNpcPosition(Fvector pos)
 {
 	if (CCreature* obj = object().cast_creature())
 	{
+		// const Fvector PreviousPosition = obj->Position();
 		Fmatrix F = obj->XFORM();
 		F.c = pos;
 		obj->movement().detail().make_inactual();
@@ -413,6 +414,12 @@ void CScriptGameObject::SetNpcPosition(Fvector pos)
 		}
 
 		obj->ForceTransform(F);
+		// const auto* Enemy = obj->memory().enemy().selected();
+		// Msg("[NPC_TRACE] t=%u frame=%u event=set_npc_position id=%u name=%s alive=%d enemy=%d "
+		// 	"from=(%.2f,%.2f,%.2f) requested=(%.2f,%.2f,%.2f) actual=(%.2f,%.2f,%.2f) moved=%.2f",
+		// 	Device.dwTimeGlobal, Device.dwFrame, u32(obj->ID()), *obj->cName(), int(obj->g_Alive()),
+		// 	Enemy ? int(Enemy->ID()) : -1, VPUSH(PreviousPosition), VPUSH(pos), VPUSH(obj->Position()),
+		// 	PreviousPosition.distance_to(obj->Position()));
 	}
 	else
 	{

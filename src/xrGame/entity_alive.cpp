@@ -26,6 +26,9 @@
 #include "alife_registry_wrappers.h"
 #include "../xrEngine/xr_collide_form.h"
 #include "Actor.h"
+// #include "Creature.h"
+// #include "memory_manager.h"
+// #include "enemy_manager.h"
 
 #define SMALL_ENTITY_RADIUS		0.6f
 #define BLOOD_MARKS_SECT		"bloody_marks"
@@ -247,6 +250,24 @@ bool	g_fight_fast_respawn = false;
 void CEntityAlive::shedule_Update(u32 dt)
 {
 	PROF_EVENT("CEntityAlive::shedule_Update");
+
+	// Temporary NPC_TRACE. Stalkers bypass CCreature::shedule_Update. Stagger samples by ID.
+	// constexpr u32 SamplePeriodMs = 1000;
+	// constexpr float SampleRadius = 60.f;
+	// if ((Device.dwTimeGlobal + u32(ID()) * 37u) % SamplePeriodMs < dt && g_actor && g_Alive() && OnServer() &&
+	// 	Position().distance_to_sqr(g_actor->Position()) <= SampleRadius * SampleRadius)
+	// {
+	// 	if (auto* Npc = cast_creature())
+	// 	{
+	// 		const auto* Enemy = Npc->memory().enemy().selected();
+	// 		Msg("[NPC_TRACE] t=%u frame=%u event=sample id=%u instance=%p name=%s pos=(%.2f,%.2f,%.2f) "
+	// 			"lv=%u gv=%u dist=%.1f enemy=%d visible=%d enabled=%d destroy=%d",
+	// 			Device.dwTimeGlobal, Device.dwFrame, u32(ID()), static_cast<void*>(Npc), *cName(), VPUSH(Position()),
+	// 			u32(ai_location().level_vertex_id()), u32(ai_location().game_vertex_id()), Position().distance_to(g_actor->Position()),
+	// 			Enemy ? int(Enemy->ID()) : -1, int(getVisible()), int(getEnabled()), int(getDestroy()));
+	// 	}
+	// }
+
 	if (g_fight_fast_respawn && OnServer() && (!g_Alive() || (cast_stalker() && cast_stalker()->wounded())))
 	{
 		DestroyObject();

@@ -456,6 +456,14 @@ void CALifeUpdateManager::teleport_object	(ALife::_OBJECT_ID id, GameGraph::_GRA
 	}
 #endif
 
+	// if (object->cast_monster_abstract() || object->cast_online_offline_group() || object->cast_group_abstract())
+	// {
+	// 	Msg("[NPC_TRACE] t=%u frame=%u event=alife_teleport id=%u section=%s online=%d "
+	// 		"from=(%.2f,%.2f,%.2f) requested=(%.2f,%.2f,%.2f) target_lv=%u target_gv=%u",
+	// 		Device.dwTimeGlobal, Device.dwFrame, u32(id), *object->s_name, int(object->m_bOnline),
+	// 		VPUSH(object->o_Position), VPUSH(position), u32(level_vertex_id), u32(game_vertex_id));
+	// }
+
 	CSE_ALifeMonsterAbstract				*monster_abstract = smart_cast<CSE_ALifeMonsterAbstract*>(object);
 	if (monster_abstract && monster_abstract->m_group_id != ALife::INVALID_OBJECT_ID)
 	{
