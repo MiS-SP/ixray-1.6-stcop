@@ -71,7 +71,7 @@ private:
 
 	void PrepareAmmoTypes(const xr_vector<shared_str>& Types);
 	void EnsureAmmoIcons();
-	bool SetAmmoIcon(size_t Index, const shared_str& Section);
+	bool SetAmmoIcon(size_t Index, const shared_str& Section, bool ReloadVisual);
 	void UpdateAmmoDisplay(const shared_str& AmmoSection, bool SupportsArmorPiercing);
 	const AmmoInfo* FindAmmo(const shared_str& AmmoSection) const;
 
@@ -108,6 +108,7 @@ private:
 	bool HasAmmoColors = false;
 	bool IsAmmoAware = false;
 	bool IsAmmoDisplayDirty = true;
+	bool Display3DIcons = false;
 	bool IsArmorPiercingDisplayed = false;
 };
 

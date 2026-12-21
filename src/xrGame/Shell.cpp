@@ -106,13 +106,31 @@ void CShell::Eject()
 					state.previous_position = shell_point;
 
 					p_sync_obj->set_State(state);
+
+					CObject* Owner = weapon->H_Root();
+					if (!g_dedicated_server && Owner->cast_actor())
+					{
+						auto* ShellROS = renderable_ROS();
+						auto* ActorROS = Owner->renderable_ROS();
+						if (ShellROS && ActorROS)
+						{
+							ShellROS->update_smooth(this);
+							std::copy_n(ActorROS->get_luminocity_hemi_cube(), 6, ShellROS->get_luminocity_hemi_cube());
+						}
+					}
 				}
 			}
 		}
 
 		Fvector velocity = params.lin_vel;
 		Fvector spin = zero_vel;
-		if (params.weapon_id != ALife::INVALID_OBJECT_ID || params.speed > 0.f)
+		if (params.weapon_id == ALife::INVALID_OBJECT_ID && params.speed == 0.f)
+		{
+			// A motion mark supplies the full angular velocity in the direction field.
+			spin = params.dir;
+			physic_shell->set_DynamicLimits(default_l_limit, std::max(max_spin, spin.magnitude()));
+		}
+		else if (params.weapon_id != ALife::INVALID_OBJECT_ID || params.speed > 0.f)
 		{
 			velocity.random_dir(params.dir, deg2rad(params.dispersion));
 			velocity.mul(params.speed * Random.randF(.8f, 1.2f)).add(params.lin_vel);

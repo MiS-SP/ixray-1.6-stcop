@@ -667,7 +667,7 @@ public:
 	attachable_hud_item* attached_item	(u16 item_idx)	{return m_attached_items[item_idx];};
 	void			detach_item_idx		(u16 idx);
 	void			detach_item			(CHudItem* item);
-	void			detach_all_items	(){m_attached_items[0]=NULL; m_attached_items[1]=NULL;};
+	void			detach_all_items();
 
 	void			calc_transform		(u16 attach_slot_idx, const Fmatrix& offset, Fmatrix& result, bool forceLegacyTransform = false);
 	void			tune				(Fvector values);
@@ -688,6 +688,7 @@ public:
 	IKinematics*	m_legs_model;
 	s32				m_show_legs = 1;
 	bool			m_need_reload = true;
+	bool ShellMotion(attachable_hud_item& Item, const shared_str& Alias, u8 Variant, u16 Bone, float Time, Fvector& Linear, Fvector& Angular, Fmatrix* Pose) const;
 	shared_str		NextHUDSect;
 	SBlendParams m_default_movement_layers_params[EMovementLayers::eLayersCount] = {};
 	movement_layer* m_movement_layers[EMovementLayers::eLayersCount] = {};
@@ -705,6 +706,7 @@ public:
 	bool IsBlendAnmActive(const shared_str& name);
 
 private:
+	void UpdateHudViewportNear();
 	void			update_inertion		(Fmatrix& trans);
 	const Fvector&	attach_rot			() const;
 	const Fvector&	attach_pos			() const;

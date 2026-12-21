@@ -348,14 +348,14 @@ void CUIWpnParams::EnsureAmmoIcons()
 	}
 }
 
-bool CUIWpnParams::SetAmmoIcon(size_t Index, const shared_str& Section)
+bool CUIWpnParams::SetAmmoIcon(size_t Index, const shared_str& Section, bool ReloadVisual)
 {
 	AmmoIcon& Icon = AmmoIcons[Index];
 	if (!Icon.Window)
 	{
 		return false;
 	}
-	if (Icon.Section == Section)
+	if (Icon.Section == Section && !ReloadVisual)
 	{
 		return Icon.IsValid;
 	}
@@ -387,7 +387,7 @@ bool CUIWpnParams::SetAmmoIcon(size_t Index, const shared_str& Section)
 	{
 		return false;
 	}
-	if (EngineExternal()[EEngineExternalGame::Enable3DIcons])
+	if (Display3DIcons)
 	{
 		Icon.Window->SetVisual(shared_str(Params._3d_static_visual));
 		Icon.Window->SetXYZ(Params._3d_static_rotate);
@@ -406,11 +406,14 @@ void CUIWpnParams::UpdateAmmoDisplay(const shared_str& AmmoSection, bool Support
 {
 	const float Aspect = UI().get_current_kx();
 	const float Width = AmmoFrame ? AmmoFrame->GetWidth() : GetWidth();
-	if (!IsAmmoDisplayDirty && CurrentAmmoSection == AmmoSection && DisplayWidth == Width && DisplayAspect == Aspect && DisplayTargetHeight == Device.TargetHeight && IsArmorPiercingDisplayed == SupportsArmorPiercing)
+	const bool Use3DIcons = EngineExternal()[EEngineExternalGame::Enable3DIcons];
+	const bool ReloadVisual = Display3DIcons != Use3DIcons;
+	if (!IsAmmoDisplayDirty && !ReloadVisual && CurrentAmmoSection == AmmoSection && DisplayWidth == Width && DisplayAspect == Aspect && DisplayTargetHeight == Device.TargetHeight && IsArmorPiercingDisplayed == SupportsArmorPiercing)
 	{
 		return;
 	}
 	CurrentAmmoSection = AmmoSection;
+	Display3DIcons = Use3DIcons;
 	DisplayWidth = Width;
 	DisplayAspect = Aspect;
 	DisplayTargetHeight = Device.TargetHeight;
@@ -515,7 +518,7 @@ void CUIWpnParams::UpdateAmmoDisplay(const shared_str& AmmoSection, bool Support
 			continue;
 		}
 		const AmmoInfo* Info = Index < AmmoTypes.size() ? &AmmoTypes[Index] : nullptr;
-		if (!SetAmmoIcon(Index, Info ? Info->Section : shared_str()) || (IsGridLayout && InnerWidth <= 0.0f))
+		if (!SetAmmoIcon(Index, Info ? Info->Section : shared_str(), ReloadVisual) || (IsGridLayout && InnerWidth <= 0.0f))
 		{
 			Icon.Window->SetVisible(false);
 			continue;

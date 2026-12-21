@@ -230,8 +230,6 @@ CActor::CActor() : CEntityAlive(),current_ik_cam_shift(0)
 	m_block_sprint_counter	= 0;
 
 	m_disabled_hitmarks		= false;
-	m_inventory_disabled	= false;
-	m_pda_disabled			= false;
 	m_use_disabled			= false;
 
 	m_hud_animator			= new CHudAnimatorManager(this);
@@ -805,10 +803,17 @@ bool CActor::IsWaitingForLevelStart() const
 	return Device.dwPrecacheFrame != 0 && IsGameTypeSingle() && EngineExternal().ShadowOfChernobylMode();
 }
 
+bool CActor::IsProtectedFromCreatures() const
+{
+	// sr_cutscene.script uses this camera for both local and global motions.
+	constexpr auto CutsceneCamera = static_cast<ECamEffectorType>(210408);
+	return IsWaitingForLevelStart() || (IsGameTypeSingle() && HasCameraEffector() && m_pActorEffector->GetCamEffector(CutsceneCamera));
+}
+
 void	CActor::Hit(SHit* pHDS)
 {
 	// Attacks already in flight can arrive before input is enabled.
-	if (IsWaitingForLevelStart() && pHDS->who && pHDS->who->cast_creature())
+	if (pHDS->who && pHDS->who->cast_creature() && IsProtectedFromCreatures())
 	{
 		return;
 	}
@@ -2045,6 +2050,7 @@ void CActor::UpdateCL()
 	if (!input_external_handler_installed() && Target && InReach &&
 		!(HudAnimator() && HudAnimator()->PdaAnimator() && HudAnimator()->PdaAnimator()->IsActive()))
 	{
+		m_sDefaultObjAction = nullptr;
 		m_pObjectWeLookingAt = Target;
 		m_pUsableObject = Target->cast_usable_script_object();
 		m_pInvBoxWeLookingAt = TargetBox;
@@ -2144,10 +2150,6 @@ void CActor::UpdateCL()
 				else if (DirectPickupItem)
 				{
 					m_sDefaultObjAction = m_sInventoryItemUseAction;
-				}
-				else 
-				{
-					m_sDefaultObjAction = nullptr;
 				}
 			}
 		}
@@ -4548,7 +4550,7 @@ CActor::ControllerInputRandomOffset CActor::GetControllerInputRandomOffset()
 
 void CActor::BlockInputForController()
 {
-	if (ControllerInputBlocked || inventory_disabled())
+	if (ControllerInputBlocked)
 	{
 		return;
 	}
@@ -4559,10 +4561,8 @@ void CActor::BlockInputForController()
 	}
 
 	ControllerInputBlocked = true;
-	ControllerDisabledPda = !pda_disabled();
 	ControllerDisabledUse = !m_use_disabled;
-	set_inventory_disabled(true);
-	set_pda_disabled(true);
+	SetMenusBlocked(EMenuBlock::Controller, true);
 	set_use_disabled(true);
 
 	for (const EGameActions Action : ControllerBlockedActions)
@@ -4579,11 +4579,7 @@ void CActor::ReturnInputAfterController()
 	}
 
 	ControllerInputBlocked = false;
-	set_inventory_disabled(false);
-	if (ControllerDisabledPda)
-	{
-		set_pda_disabled(false);
-	}
+	SetMenusBlocked(EMenuBlock::Controller, false);
 	if (ControllerDisabledUse)
 	{
 		set_use_disabled(false);

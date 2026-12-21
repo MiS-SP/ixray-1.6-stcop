@@ -259,7 +259,7 @@ protected:
 		shared_str Bone;
 		shared_str ShellSection;
 		Fvector Direction = zero_vel;
-		float Speed = 0.f;
+		xr_optional<float> Speed;
 		float Dispersion = 0.f;
 	};
 
@@ -269,31 +269,19 @@ protected:
 	void LoadReloadShellBindings();
 	bool HasReloadCasingMark(attachable_hud_item& Hud) const;
 	void EjectReloadShells(const motion_marks& Mark);
+	bool ScheduleShotCasing(const shared_str& Section);
 	
 	Fvector	ParentLinearVelocity()
 	{
-		Fvector vel;
-
-		if (auto* o = smart_cast<CObject*>(this))
+		Fvector Velocity = zero_vel;
+		if (auto* Parent = H_Parent())
 		{
-			if (auto* parent = o->H_Parent())
+			if (auto* Holder = smart_cast<CPhysicsShellHolder*>(Parent))
 			{
-				if (auto* psh = smart_cast<CPhysicsShellHolder*>(parent))
-				{
-					psh->PHGetLinearVell(vel);
-				}
-				else
-				{
-					vel.set(0.f, 0.f, 0.f);
-				}
+				Holder->PHGetLinearVell(Velocity);
 			}
 		}
-		else
-		{
-			vel.set(0.f, 0.f, 0.f);
-		}
-
-		return vel;
+		return Velocity;
 	}
 
 public:
