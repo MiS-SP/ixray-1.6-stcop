@@ -94,15 +94,15 @@ void CALifeSimulatorBase::reload			(const char* section)
 	m_initialized				= true;
 }
 
-CSE_Abstract *CALifeSimulatorBase::spawn_item	(const char* section, const Fvector &position, u32 level_vertex_id, GameGraph::_GRAPH_ID game_vertex_id, u16 parent_id, bool registration, WeaponSpawnAddons Addons, std::optional<u8> MagazineAmmoType)
+CSE_Abstract *CALifeSimulatorBase::spawn_item	(const char* section, const Fvector &position, u32 level_vertex_id, GameGraph::_GRAPH_ID game_vertex_id, u16 parent_id, bool registration, WeaponSpawnOptions Options)
 {
 	SmartSquadDraft* draft = preparingOwner && preparingOwner->ID == parent_id ? preparingSquad : nullptr;
-	return SpawnItemInternal(section, position, level_vertex_id, game_vertex_id, parent_id, registration, draft, Addons, MagazineAmmoType);
+	return SpawnItemInternal(section, position, level_vertex_id, game_vertex_id, parent_id, registration, draft, Options);
 }
 
 CSE_Abstract* CALifeSimulatorBase::SpawnItemInternal(const char* section, const Fvector& position,
 	u32 level_vertex_id, GameGraph::_GRAPH_ID game_vertex_id, u16 parent_id, bool registration, SmartSquadDraft* draft,
-	WeaponSpawnAddons Addons, std::optional<u8> MagazineAmmoType)
+	WeaponSpawnOptions Options)
 {
 	CSE_Abstract				*abstract = F_entity_Create(section);
 	R_ASSERT3					(abstract,"Cannot find item with section",section);
@@ -135,17 +135,17 @@ CSE_Abstract* CALifeSimulatorBase::SpawnItemInternal(const char* section, const 
 	if (weapon)
 	{
 		weapon->a_elapsed.MagazineElapsed = weapon->get_ammo_magsize();
-		if (MagazineAmmoType)
+		if (Options.MagazineAmmoType)
 		{
-			weapon->a_ammo_type.MagazinedType = *MagazineAmmoType;
-			weapon->chamber_ammo_type = *MagazineAmmoType;
+			weapon->a_ammo_type.MagazinedType = *Options.MagazineAmmoType;
+			weapon->chamber_ammo_type = *Options.MagazineAmmoType;
 		}
-		if (Addons.Flags)
+		if (Options.Flags)
 		{
-			weapon->m_addon_flags.set(Addons.Flags, true);
-			if (Addons.Flags & CSE_ALifeItemWeapon::eWeaponAddonScope)
+			weapon->m_addon_flags.set(Options.Flags, true);
+			if (Options.Flags & CSE_ALifeItemWeapon::eWeaponAddonScope)
 			{
-				weapon->cur_scope = Addons.ScopeIndex;
+				weapon->cur_scope = Options.ScopeIndex;
 			}
 		}
 	}

@@ -35,10 +35,11 @@ class CSE_ALifeCreatureAbstract;
 class CSE_ALifeOnlineOfflineGroup;
 namespace luabind { template<class T> class functor; }
 
-struct WeaponSpawnAddons
+struct WeaponSpawnOptions
 {
 	u8 Flags = 0;
 	u8 ScopeIndex = 0;
+	std::optional<u8> MagazineAmmoType;
 };
 
 class CALifeSimulatorBase : 
@@ -59,7 +60,7 @@ private:
 	bool readingSmartSquad = false;
 	bool publishingSmartSquad = false;
 	CSE_Abstract* SpawnItemInternal(const char* section, const Fvector& position, u32 levelVertex,
-		GameGraph::_GRAPH_ID gameVertex, u16 parent, bool registration, SmartSquadDraft* draft, WeaponSpawnAddons Addons = {}, std::optional<u8> MagazineAmmoType = {});
+		GameGraph::_GRAPH_ID gameVertex, u16 parent, bool registration, SmartSquadDraft* draft, WeaponSpawnOptions Options = {});
 public:
 	bool IsPublishingSmartSquad() const { return publishingSmartSquad || preparingSquad; }
 	bool IsReadingSmartSquad() const { return readingSmartSquad; }
@@ -145,7 +146,7 @@ public:
 			void								create						(CSE_ALifeDynamicObject	*&object, CSE_ALifeDynamicObject *spawn_object,	const ALife::_SPAWN_ID &spawn_id);
 			void								create						(CSE_ALifeObject		*object);
 			CSE_Abstract						*create						(CSE_ALifeGroupAbstract	*object, CSE_ALifeDynamicObject	*j);
-			CSE_Abstract						*spawn_item					(const char* section,		const Fvector &position, u32 level_vertex_id, GameGraph::_GRAPH_ID game_vertex_id, u16 parent_id, bool registration = true, WeaponSpawnAddons Addons = {}, std::optional<u8> MagazineAmmoType = {});
+			CSE_Abstract						*spawn_item					(const char* section,		const Fvector &position, u32 level_vertex_id, GameGraph::_GRAPH_ID game_vertex_id, u16 parent_id, bool registration = true, WeaponSpawnOptions Options = {});
 			void								append_item_vector			(ALife::OBJECT_VECTOR	&tObjectVector,	ALife::ITEM_P_VECTOR &tItemList);
 			shared_str							level_name					() const;
 			void								on_death					(CSE_Abstract *killed, CSE_Abstract *killer);
