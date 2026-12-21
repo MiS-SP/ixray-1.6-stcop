@@ -1,5 +1,7 @@
 # Build
 
+[Обновление форка из `default` и сборка в Visual Studio](build-after-upstream-ru.md)
+
 CMake ≥ 3.26, C++23. Compiler settings: `cmake/msvc.cmake` for MSVC, `cmake/clang.cmake` for Clang or Apple, `cmake/gcc.cmake` otherwise. Generate into `build/`. Startup project: `xrEngine` (`xrCompress` if `IXRAY_COMPRESSOR_ONLY`). Output: `build/bin/<Config>/`. Edit `src/` and `cmake/`. `build/` is generated.
 
 Default Windows targets (`src/CMakeLists.txt`). Compressor-only builds retain `xrCore` and omit the other listed engine targets:
@@ -54,7 +56,7 @@ Unity errors point at the batch, not the `.cpp`. Set `IXRAY_UNITYBUILD=OFF` to m
 
 The `xrRender_R4` source glob picks up `StaticSceneCapture.cpp`. R4 sources compile separately from the `xrGame` unity batches.
 
-Deps: `src/3rd-party`, `cmake/modules.cmake` (LuaJIT, luabind, ODE, Ogg/Vorbis, FreeType, ImGui, Theora, OpenAL). Windows packages via NuGet, except DLSS 310.9.1: CMake downloads the official NVIDIA release tag archive, verifies SHA-256, and extracts it into `build/dep/DLSS-310.9.1`. Offline builds require the extracted SDK or the cached `build/dep/DLSS-310.9.1.zip` archive. The release DLL and `DLSS-LICENSE.txt` are copied to the output directory. SDL: window and input. Audio playback uses OpenAL.
+Dependencies are configured in `src/3rd-party` and `cmake/modules.cmake`. Windows builds use NuGet, FetchContent and separately downloaded SDKs. For DLSS, CMake verifies the NVIDIA release archive against the pinned SHA-256 before extraction into `build/dep/DLSS-<version>`. Offline configuration of DLSS requires the extracted SDK or its cached archive. The release DLL and `DLSS-LICENSE.txt` are copied to the output directory. SDL handles windowing and input. OpenAL handles audio playback. [DLSS version and SHA-256](../../cmake/modules/NGX.cmake)
 
 ## xrLevelBuilder CUDA/OptiX
 
