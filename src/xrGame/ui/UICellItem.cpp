@@ -32,6 +32,11 @@ bool IsSvgTexturePath(const shared_str& path)
 	const char* ext = strext(path.c_str());
 	return ext && !_stricmp(ext, ".svg");
 }
+
+bool UsesDetectorChargeLayout(CInventoryItem* Item)
+{
+	return Item->cast_custom_detector() && !Item->IsUsingCondition();
+}
 } // namespace
 
 CUICellItem* CUICellItem::m_mouse_selected_item = nullptr;
@@ -292,38 +297,53 @@ void CUICellItem::Update()
 	{
 		if (IPowerManager* oPowerManager = smart_cast<IPowerManager*>(item))
 		{
+			const bool DetectorLayout = UsesDetectorChargeLayout(item);
 			if (!oPowerManager->initialized || !(oPowerManager->GetUsePowerCell() && oPowerManager->IsPowerCellInstalled()))
 			{
-				if (m_pCellsConditions.size())
+				if (!m_pCellsConditions.empty())
 				{
 					m_pCellsConditions[0]->SetProgressPos(0);
+					if (DetectorLayout)
+					{
+						m_pCellsConditions[0]->Show(false);
+					}
 				}
 			}
 			else
 			{
-				if (m_pCellsConditions.size() && IsChild(m_pCellsConditions[0]))
+				CUIProgressBar* Bar = m_pCellsConditions.empty() ? nullptr : m_pCellsConditions.front();
+				bool ShowBar = Bar && IsChild(Bar);
+				if (!Bar || (!DetectorLayout && !ShowBar))
 				{
-					const Fvector2 pos{
-						1.f,
-						itm_grid_size.y * (cell_size.y + cell_space.y) - (m_pCellsConditions[0]->GetHeight() + 16.f)
-					};
+					Bar = new CUIProgressBar();
+					Bar->SetProgressPos(0.f);
+					Bar->Show(false);
+					AttachChild(Bar);
+					CUIXmlInit::InitProgressBar(GetXml(), "condition_progess_bar", 0, Bar);
+					if (DetectorLayout)
+					{
+						Bar->SetAutoDelete(true);
+						ShowBar = true;
+					}
+					m_pCellsConditions.push_back(Bar);
+				}
 
-					m_pCellsConditions[0]->SetWndPos(pos);
-					m_pCellsConditions[0]->SetProgressPos(0);
-					m_pCellsConditions[0]->Show(true);
+				// Reserve space above the detector bar on the first frame too.
+				if (ShowBar)
+				{
+					const float Bottom = DetectorLayout ? GetHeight() - 2.f :
+						itm_grid_size.y * (cell_size.y + cell_space.y) - 16.f;
+					Bar->SetWndPos(Fvector2().set(1.f, Bottom - Bar->GetHeight()));
+					Bar->SetProgressPos(0);
+					Bar->Show(true);
+					if (DetectorLayout)
+					{
+						Bar->Enable(false);
+					}
 					if (oPowerManager->m_power_cell.current_power > 0 && oPowerManager->m_power_cell.max_power > 0)
 					{
-						m_pCellsConditions[0]->SetProgressPos(((oPowerManager->m_power_cell.current_power * 100) / oPowerManager->m_power_cell.max_power) / 100);
+						Bar->SetProgressPos(((oPowerManager->m_power_cell.current_power * 100) / oPowerManager->m_power_cell.max_power) / 100);
 					}
-				}
-				else
-				{
-					CUIProgressBar* bar = new CUIProgressBar();
-					bar->SetProgressPos(0.f);
-					bar->Show(false);
-					AttachChild(bar);
-					CUIXmlInit::InitProgressBar(GetXml(), "condition_progess_bar", 0, bar);
-					m_pCellsConditions.push_back(bar);
 				}
 			}
 		}
@@ -573,9 +593,16 @@ void CUICellItem::UpdateCustomMarksAndText()
 				m_custom_mark->SetWndSize(sz);
 			}
 
+			Fvector2 MarkArea = cellSize;
+			if (item->m_custom_mark_anchor == CInventoryItem::EInvCellAnchor::BottomRight &&
+				UsesDetectorChargeLayout(item) && !m_pCellsConditions.empty() && m_pCellsConditions.front()->IsShown())
+			{
+				// The configured bottom inset becomes the gap above the battery bar.
+				MarkArea.y = m_pCellsConditions.front()->GetWndPos().y;
+			}
 			const Fvector2 markSize = m_custom_mark->GetWndSize();
 			m_custom_mark->SetWndPos(InventoryUtilities::CalcInvCellAnchorPos(
-				cellSize, markSize, item->m_custom_mark_anchor, item->m_custom_mark_offset));
+				MarkArea, markSize, item->m_custom_mark_anchor, item->m_custom_mark_offset));
 
 			if (item->m_custom_mark_texture.size())
 			{

@@ -27,6 +27,7 @@ void IPowerManager::Load(const char* section, CInventoryItem* iitem)
 	}
 
 	SetUsePowerCell(READ_IF_EXISTS(pSettings, r_bool, section, "use_power_cells", false));
+	DestroyEmptyPowerCell = GetUsePowerCell() && READ_IF_EXISTS(pSettings, r_bool, section, "destroy_empty_power_cell", false);
 	if (GetUsePowerCell())
 	{
 		m_allowed_power_cells_sections.clear();
@@ -60,6 +61,17 @@ PowerBank* IPowerManager::GetPowerBank()
 	return nullptr;
 }
 
+void IPowerManager::DiscardEmptyPowerCell()
+{
+	// A pending manual removal still needs the cell data to finish the transfer.
+	if (m_power_cell.current_power <= 0.f && DestroyEmptyPowerCell && is_power_cell_installed &&
+		await_object_id == u32(-1) && EngineExternal()[EEngineExternalGame::EnableEmptyPowerCellRemoval])
+	{
+		is_power_cell_installed = false;
+		m_power_cell = {};
+	}
+}
+
 void IPowerManager::DrainPower()
 {
 	if (!initialized || !is_enabled || GetPowerDrainValue() <= 0.f)
@@ -85,6 +97,7 @@ void IPowerManager::DrainPower()
 	{
 		m_power_cell.current_power -= power_drain_value;
 		clamp(m_power_cell.current_power, 0.f, m_power_cell.max_power);
+		DiscardEmptyPowerCell();
 	}
 }
 
@@ -147,6 +160,7 @@ bool IPowerManager::IstallPowerCell(PowerCell* oPowerCell)
 		m_power_cell = oPowerCell->GetPowerCellData();
 		oPowerCell->DestroyObject();
 		is_power_cell_installed = true;
+		DiscardEmptyPowerCell();
 
 		return true;
 	}
@@ -393,4 +407,5 @@ void IPowerManager::net_load(IReader& input_packet)
 	m_power_cell.current_power = input_packet.r_float();
 	m_power_cell.max_power = input_packet.r_float();
 	await_object_id = input_packet.r_u32();
+	DiscardEmptyPowerCell();
 }

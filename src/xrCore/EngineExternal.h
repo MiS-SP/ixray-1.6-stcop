@@ -65,6 +65,7 @@ enum class EEngineExternalGame
 	EnableSuicideByController,
 	Enable3DIcons,
 	EnablePowerCellContextMenu,
+	EnableEmptyPowerCellRemoval,
 	None
 };
 
