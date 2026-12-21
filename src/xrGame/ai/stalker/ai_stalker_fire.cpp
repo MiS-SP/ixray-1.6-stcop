@@ -269,6 +269,33 @@ void CAI_Stalker::g_WeaponBones(u16& L, u16& R1, u16& R2)
 
 void CAI_Stalker::Hit(SHit* pHDS)
 {
+	// Temporary diagnostic for the Monolith antenna cutscene.
+	const char* Section = cNameSect_str();
+	const bool TraceCutsceneHit = Section && strcmp(Section, "pri_a18_cutscene_actor") == 0;
+	if (TraceCutsceneHit)
+	{
+		const CObject* Source = pHDS->who;
+		const char* HitType = ALife::g_cafHitType2String(pHDS->hit_type);
+		Msg("[pri_a18_hit] frame=%u victim=%s id=%hu type=%s (%d) source=%s section=%s source_id=%hu weapon_id=%hu power=%.6f bone=%hu invulnerable=%d",
+			Device.dwFrame, cName().c_str(), ID(), *HitType ? HitType : "<unknown>", static_cast<int>(pHDS->hit_type),
+			Source ? Source->cName().c_str() : "<none>", Source ? Source->cNameSect_str() : "<none>",
+			pHDS->whoID, pHDS->weaponID, pHDS->power, pHDS->boneID, static_cast<int>(invulnerable()));
+#if USE_CXX_STACKTRACE
+		const auto Stack = std::stacktrace::current(0, 24);
+		if (Stack.empty())
+		{
+			Msg("[pri_a18_hit] native call stack was empty");
+		}
+		for (const auto& Frame : Stack)
+		{
+			Msg("[pri_a18_hit]   %s", std::to_string(Frame).c_str());
+		}
+#else
+		Msg("[pri_a18_hit] native call stack is unavailable in this build");
+#endif
+		xrLogger::FlushLog();
+	}
+
 	//хит может меняться в зависимости от ранга (новички получают больше хита, чем ветераны)
 	SHit HDS = *pHDS;
 	HDS.add_wound = true;
@@ -428,7 +455,12 @@ void CAI_Stalker::Hit(SHit* pHDS)
 	if ( g_Alive() && ( !m_hit_callback || m_hit_callback( &HDS ) ) )
 	{
 		float const damage_factor	= invulnerable() ? 0.f : 100.f;
-		memory().hit().add			( damage_factor*HDS.damage(), HDS.direction(), HDS.who, HDS.boneID );
+		const float CallbackAmount = damage_factor * HDS.damage();
+		if (TraceCutsceneHit)
+		{
+			Msg("[pri_a18_hit] frame=%u id=%hu lua_amount=%.6f", Device.dwFrame, ID(), CallbackAmount);
+		}
+		memory().hit().add(CallbackAmount, HDS.direction(), HDS.who, HDS.boneID);
 	}
 
 	//conditions().health()			= 1.f;
