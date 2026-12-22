@@ -56,7 +56,7 @@ bool WriteGameSave(const char* FileName, u32 SourceSize, const void* Data, u32 D
 		return false;
 	}
 
-	const u32 Header[] = {u32(-1), ALIFE_VERSION, SourceSize};
+	const u32 Header[] = {CSavedGameWrapper::SaveFormatId(), ALIFE_VERSION, SourceSize};
 	Writer.write(reinterpret_cast<const char*>(Header), sizeof(Header));
 	Writer.write(static_cast<const char*>(Data), DataSize);
 	Writer.flush();

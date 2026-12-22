@@ -113,7 +113,7 @@ CSE_Abstract* CALifeSimulatorBase::SpawnItemInternal(const char* section, const 
 	abstract->ID_Parent			= parent_id;
 	abstract->ID_Phantom		= 0xffff;
 	abstract->o_Position		= position;
-	abstract->m_wVersion		= SPAWN_VERSION;
+	abstract->UseCurrentSpawnFormat();
 	
 	string256					s_name_replace;
 	xr_strcpy						(s_name_replace,*abstract->s_name);
