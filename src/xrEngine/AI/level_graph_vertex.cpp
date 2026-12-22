@@ -220,115 +220,121 @@ bool ILevelGraph::create_straight_path(u32 start_vertex_id, const Fvector &start
 	return					(create_straight_path(start_vertex_id,v2d(start_point),v2d(finish_point),tpaOutputPoints,tpaOutputNodes,bAddFirstPoint,bClearPath));
 }
 
-u32	 ILevelGraph::check_position_in_direction_slow	(u32 start_vertex_id, const Fvector2 &start_position, const Fvector2 &finish_position) const
+void ILevelGraph::GetCellBounds(const CVertex& Cell, Fbox2& Bounds) const
 {
-	if (!valid_vertex_position(v3d(finish_position)))
-		return				(u32(-1));
+	int X, Z;
+	unpack_xz(Cell, X, Z);
 
-	u32						cur_vertex_id = start_vertex_id, prev_vertex_id = u32(-1);
-	Fbox2					box;
-	Fvector2				identity, start, dest, dir;
-
-	identity.x = identity.y	= header().cell_size()*.5f;
-	start					= start_position;
-	dest					= finish_position;
-	dir.sub					(dest,start);
-	u32						dest_xz = vertex_position(v3d(dest)).xz();
-	Fvector2				temp;
-	unpack_xz				(vertex(start_vertex_id),temp.x,temp.y);
-
-	float					cur_sqr = _sqr(temp.x - dest.x) + _sqr(temp.y - dest.y);
-	for (;;) {
-		const_iterator		I,E;
-		begin				(cur_vertex_id,I,E);
-		bool				found = false;
-		for ( ; I != E; ++I) {
-			u32				next_vertex_id = value(cur_vertex_id,I);
-			if ((next_vertex_id == prev_vertex_id) || !valid_vertex_id(next_vertex_id))
-				continue;
-			CVertex			*v = vertex(next_vertex_id);
-			unpack_xz		(v,temp.x,temp.y);
-			box.min			= box.max = temp;
-			box.grow		(identity);
-			if (box.pick_exact(start,dir)) {
-
-				if (dest_xz == v->position().xz()) {
-					return	(is_accessible(next_vertex_id) ? next_vertex_id : u32(-1));
-				}
-				Fvector2		temp;
-				temp.add		(box.min,box.max);
-				temp.mul		(.5f);
-				float			dist = _sqr(temp.x - dest.x) + _sqr(temp.y - dest.y);
-				if (dist > cur_sqr)
-					continue;
-				
-				if (!is_accessible(next_vertex_id))
-					return		(u32(-1));
-
-				cur_sqr			= dist;
-				found			= true;
-				prev_vertex_id	= cur_vertex_id;
-				cur_vertex_id	= next_vertex_id;
-				break;
-			}
-		}
-		if (!found) {
-			return			(u32(-1));
-		}
-	}
+	// Adjacent cells share the same signed half-cell index, even at index zero.
+	// Rounding a world-space center before adding the half-size can leave gaps.
+	const float Half = header().cell_size() * 0.5f;
+	const auto& Origin = header().box().min;
+	Bounds.min.set(float(2 * X - 1) * Half + Origin.x, float(2 * Z - 1) * Half + Origin.z);
+	Bounds.max.set(float(2 * X + 1) * Half + Origin.x, float(2 * Z + 1) * Half + Origin.z);
 }
 
-bool ILevelGraph::check_vertex_in_direction_slow	(u32 start_vertex_id, const Fvector2 &start_position, u32 finish_vertex_id) const
+// Keep visibility checks and path emission in the same compiled traversal even under /fp:fast.
+ICN bool ILevelGraph::AdvanceStraightPath(SStraightPath& Path, const Fvector2& Start, const Fvector2& Finish,
+	u32 DestXZ, Fvector2* Crossing) const
 {
-	Fvector					finish_position = vertex_position(finish_vertex_id);
-	u32						cur_vertex_id = start_vertex_id, prev_vertex_id = u32(-1);
-	Fbox2					box;
-	Fvector2				identity, start, dest, dir;
+	// A straight path never needs to visit more cells than the graph contains.
+	if (++Path.Steps >= header().vertex_count())
+	{
+		return false;
+	}
+	if (Path.Previous == u32(-1))
+	{
+		Fvector2 Center;
+		unpack_xz(vertex(Path.Current), Center.x, Center.y);
+		Path.DistanceSqr = _sqr(Center.x - Finish.x) + _sqr(Center.y - Finish.y);
+	}
 
-	identity.x = identity.y	= header().cell_size()*.5f;
-	start					= start_position;
-	dest.set				(finish_position.x,finish_position.z);
-	dir.sub					(dest,start);
-	Fvector2				temp;
-	unpack_xz				(vertex(start_vertex_id),temp.x,temp.y);
+	Fvector2 Direction;
+	Direction.sub(Finish, Start);
+	const_iterator Link, End;
+	begin(Path.Current, Link, End);
+	for (; Link != End; ++Link)
+	{
+		const u32 Next = value(Path.Current, Link);
+		if (Next == Path.Previous || Next == Path.Current || !valid_vertex_id(Next))
+		{
+			continue;
+		}
 
-	float					cur_sqr = _sqr(temp.x - dest.x) + _sqr(temp.y - dest.y);
-	for (;;) {
-		const_iterator		I,E;
-		begin				(cur_vertex_id,I,E);
-		bool				found = false;
-		for ( ; I != E; ++I) {
-			u32				next_vertex_id = value(cur_vertex_id,I);
-			if ((next_vertex_id == prev_vertex_id) || !valid_vertex_id(next_vertex_id))
-				continue;
-			unpack_xz		(vertex(next_vertex_id),temp.x,temp.y);
-			box.min			= box.max = temp;
-			box.grow		(identity);
-			if (box.pick_exact(start,dir)) {
-				if (next_vertex_id == finish_vertex_id) {
-					return		(is_accessible(next_vertex_id));
-				}
-				Fvector2		temp;
-				temp.add		(box.min,box.max);
-				temp.mul		(.5f);
-				float			dist = _sqr(temp.x - dest.x) + _sqr(temp.y - dest.y);
-				if (dist > cur_sqr)
-					continue;
+		const CVertex& Cell = *vertex(Next);
+		Fbox2 Bounds;
+		GetCellBounds(Cell, Bounds);
+		if (!Bounds.pick_exact(Start, Direction))
+		{
+			continue;
+		}
 
-				if (!is_accessible(next_vertex_id))
-					return		(false);
+		Fvector2 Center;
+		Center.add(Bounds.min, Bounds.max);
+		Center.mul(0.5f);
+		const float DistanceSqr = _sqr(Center.x - Finish.x) + _sqr(Center.y - Finish.y);
+		if (DistanceSqr > Path.DistanceSqr && Cell.position().xz() != DestXZ)
+		{
+			continue;
+		}
+		if (!is_accessible(Next))
+		{
+			return false;
+		}
 
-				cur_sqr			= dist;
-				found			= true;
-				prev_vertex_id	= cur_vertex_id;
-				cur_vertex_id	= next_vertex_id;
-				break;
+		if (Crossing)
+		{
+			// Intersect the entry edge relative to Start to avoid cancellation in world coordinates.
+			if (Link == 0 || Link == 2)
+			{
+				Crossing->x = Link == 0 ? Bounds.max.x : Bounds.min.x;
+				const float T = Direction.x != 0.f ? (Crossing->x - Start.x) / Direction.x : 0.f;
+				Crossing->y = std::clamp(Start.y + T * Direction.y, Bounds.min.y, Bounds.max.y);
+			}
+			else
+			{
+				Crossing->y = Link == 1 ? Bounds.min.y : Bounds.max.y;
+				const float T = Direction.y != 0.f ? (Crossing->y - Start.y) / Direction.y : 0.f;
+				Crossing->x = std::clamp(Start.x + T * Direction.x, Bounds.min.x, Bounds.max.x);
 			}
 		}
-		if (!found) {
-			return			(false);
+
+		Path.Previous = Path.Current;
+		Path.Current = Next;
+		Path.DistanceSqr = DistanceSqr;
+		return true;
+	}
+	return false;
+}
+
+u32 ILevelGraph::check_position_in_direction_slow(u32 StartVertex, const Fvector2& Start, const Fvector2& Finish) const
+{
+	if (!valid_vertex_id(StartVertex) || !valid_vertex_position(v3d(Finish)))
+	{
+		return u32(-1);
+	}
+
+	const u32 DestXZ = vertex_position(v3d(Finish)).xz();
+	SStraightPath Path{StartVertex};
+	while (vertex(Path.Current)->position().xz() != DestXZ)
+	{
+		if (!AdvanceStraightPath(Path, Start, Finish, DestXZ, nullptr))
+		{
+			return u32(-1);
 		}
 	}
+	return Path.Current;
+}
+
+bool ILevelGraph::check_vertex_in_direction_slow(u32 StartVertex, const Fvector2& Start, u32 FinishVertex) const
+{
+	if (!valid_vertex_id(FinishVertex))
+	{
+		return false;
+	}
+
+	// A different floor can share the same XZ coordinates.
+	return check_position_in_direction_slow(StartVertex, Start, v2d(vertex_position(FinishVertex))) == FinishVertex;
 }
 
 IC  Fvector v3d(const Fvector2 &vector2d)
@@ -348,9 +354,8 @@ bool ILevelGraph::create_straight_path(u32 start_vertex_id, const Fvector2 &star
 
 	u32						cur_vertex_id = start_vertex_id, prev_vertex_id = start_vertex_id;
 	Fbox2					box;
-	Fvector2				identity, start, dest, dir;
+	Fvector2				start, dest, dir;
 
-	identity.x = identity.y	= header().cell_size()*.5f;
 	start					= start_point;
 	dest					= finish_point;
 	dir.sub					(dest,start);
@@ -380,9 +385,7 @@ bool ILevelGraph::create_straight_path(u32 start_vertex_id, const Fvector2 &star
 			if ((next_vertex_id == prev_vertex_id) || !valid_vertex_id(next_vertex_id))
 				continue;
 			CVertex			*v = vertex(next_vertex_id);
-			unpack_xz		(v,temp.x,temp.y);
-			box.min			= box.max = temp;
-			box.grow		(identity);
+			GetCellBounds(*v, box);
 			if (box.pick_exact(start,dir)) {
 				Fvector2		temp;
 				temp.add		(box.min,box.max);

@@ -223,8 +223,19 @@ public:
 			bool	neighbour_in_direction		(const Fvector &direction, u32 start_vertex_id) const;
 
 	IC		CVertex* vertices					() { return m_nodes; }
-	public:
 
+private:
+	struct SStraightPath
+	{
+		u32 Current;
+		u32 Previous = u32(-1);
+		u32 Steps = 0;
+		float DistanceSqr = 0.f;
+	};
+
+	void GetCellBounds(const CVertex& Cell, Fbox2& Bounds) const;
+	bool AdvanceStraightPath(SStraightPath& Path, const Fvector2& Start, const Fvector2& Finish,
+		u32 DestXZ, Fvector2* Crossing) const;
 };
 
 IC	bool operator<		(const ILevelGraph::CVertex &vertex, const u32 &vertex_xz);
