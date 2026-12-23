@@ -231,6 +231,10 @@ private:
 		u32 Previous = u32(-1);
 		u32 Steps = 0;
 		float DistanceSqr = 0.f;
+		double NormalX = 0.0;
+		double NormalZ = 0.0;
+		double Offset = 0.0;
+		double Radius = 0.0;
 	};
 
 	void GetCellBounds(const CVertex& Cell, Fbox2& Bounds) const;

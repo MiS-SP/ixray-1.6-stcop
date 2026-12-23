@@ -242,15 +242,46 @@ ICN bool ILevelGraph::AdvanceStraightPath(SStraightPath& Path, const Fvector2& S
 	{
 		return false;
 	}
+	Fvector2 Direction;
+	Direction.sub(Finish, Start);
+	const bool AxisAligned = Direction.x == 0.f || Direction.y == 0.f;
 	if (Path.Previous == u32(-1))
 	{
 		Fvector2 Center;
 		unpack_xz(vertex(Path.Current), Center.x, Center.y);
 		Path.DistanceSqr = _sqr(Center.x - Finish.x) + _sqr(Center.y - Finish.y);
-	}
 
-	Fvector2 Direction;
-	Direction.sub(Finish, Start);
+		if (!AxisAligned)
+		{
+			// Recover exact grid centers and integral displacements only when they
+			// reproduce the supplied float coordinates. Keep arbitrary offsets.
+			const double Size = header().cell_size();
+			const auto& Origin = header().box().min;
+			int X, Z;
+			unpack_xz(vertex(Path.Current), X, Z);
+			const double StartX = Start.x == Center.x ? X * Size : double(Start.x) - Origin.x;
+			const double StartZ = Start.y == Center.y ? Z * Size : double(Start.y) - Origin.z;
+			const auto GridDelta = [Size](int From, int To, float Base, float Begin, float End, double LocalStart)
+			{
+				const double Delta = (To - From) * Size;
+				if (Begin + float(Delta) == End)
+				{
+					return Delta;
+				}
+				const double Offset = To * Size;
+				return (Base + float(Offset) == End ? Offset : double(End) - Base) - LocalStart;
+			};
+			const double DX = GridDelta(X, int(DestXZ / m_row_length), Origin.x, Start.x, Finish.x, StartX);
+			const double DZ = GridDelta(Z, int(DestXZ % m_row_length), Origin.z, Start.y, Finish.y, StartZ);
+
+			// Project each cell onto the line normal in grid coordinates. Growing
+			// both neighbours by a world-space tolerance can select the wrong link.
+			Path.NormalX = DZ * Size;
+			Path.NormalZ = -DX * Size;
+			Path.Offset = StartZ * DX - StartX * DZ;
+			Path.Radius = (std::abs(DX) + std::abs(DZ)) * (0.5 * Size + EPS);
+		}
+	}
 
 	// A line along a cell edge also touches the adjacent row at the same distance from the destination.
 	// Prefer cells that get closer, otherwise the path can sidestep into a dead end next to a clear row.
@@ -269,9 +300,19 @@ ICN bool ILevelGraph::AdvanceStraightPath(SStraightPath& Path, const Fvector2& S
 			}
 
 			const CVertex& Cell = *vertex(Next);
+			if (!AxisAligned)
+			{
+				int X, Z;
+				unpack_xz(Cell, X, Z);
+				if (std::abs(X * Path.NormalX + Z * Path.NormalZ + Path.Offset) > Path.Radius)
+				{
+					continue;
+				}
+			}
+
 			Fbox2 Bounds;
 			GetCellBounds(Cell, Bounds);
-			if (!Bounds.pick_exact(Start, Direction))
+			if (AxisAligned && !Bounds.pick_exact(Start, Direction))
 			{
 				continue;
 			}
