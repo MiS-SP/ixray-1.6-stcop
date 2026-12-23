@@ -69,6 +69,22 @@ The object registry keeps an indexed runtime queue. Each grouped admission check
 
 `alife():squad_client_state(id)` reports `ready`, `pending`, `offline` or `missing`. Only the outer client packet drain confirms readiness. A queued group, a member still in flight, and a failed expected client spawn remain pending. Quest scripts may use the member query and packet progress signal to deliver effects to available clients. Runtime readiness is rebuilt from ALife after loading. [Switch manager](../../src/xrGame/alife_switch_manager.cpp) · [Client packet drain](../../src/xrGame/Level.cpp)
 
+## Third-person weapon animations
+
+`animation_slot` selects the legacy weapon pose. Stalkers index `animations/collections/weapon_names.json` (stock slots 0–10) and `weapon_action_names.json`. The actor uses `SActorState::m_torso`. Keep the legacy slot when adding a profile through `actor_animation_slot`, `actor_animation_slot_reload` or the launcher overrides. These optional profiles are resolved by `WorldTorso` when `[world_torso]` is enabled.
+
+The numeric suffix of a reload clip identifies its stage. The table shows how a three-stage reload uses the available clips in each standing or crouched bank when no profile overrides them.
+
+| Available suffixes | Begin | Insert | End |
+| --- | --- | --- | --- |
+| 0, 1, 2 | 0 | 1 | 2 |
+| 0, 2 | 0 | 0 | 2 |
+| 0, 1 | 0 | 1 | 0 |
+| 0 | 0 | 0 | 0 |
+| None | Weapon pose | Weapon pose | Weapon pose |
+
+A paired profile clip or an exact profile stage can supply a missing legacy stage. If neither bank has a reload, the stalker falls back to its normal weapon pose, then to an unarmed pose. The weapon state machine still controls cartridge insertion and completion. Draw and holster keep dense lists for random selection.
+
 ## Damage compatibility
 
 `[gameplay] BalanceMode` in `engine_external.ltx` selects `auto`, `soc`, `cs`, `cop`, or `hybrid` at startup. In `auto`, condition and artifact formulas follow `Platform`, actor armor retains configuration-based detection, and NPC armor retains the `hit_fraction_npc` / `game_materials` selection. The `soc`, `cs`, and `cop` modes select the corresponding actor and NPC armor formulas. `hybrid` uses the CS armor formula for bullet hits on actors and NPCs and the CoP balance for other damage, condition, and artifact effects. On `Platform = soc` with CoP artifact formulas, belt artifacts contribute `1 - immunity` from their configured damage multipliers to the CoP formula. The mode does not convert config values; changing it can require rebalancing item, weapon and immunity settings.
