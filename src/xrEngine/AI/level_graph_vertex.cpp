@@ -251,58 +251,66 @@ ICN bool ILevelGraph::AdvanceStraightPath(SStraightPath& Path, const Fvector2& S
 
 	Fvector2 Direction;
 	Direction.sub(Finish, Start);
-	const_iterator Link, End;
-	begin(Path.Current, Link, End);
-	for (; Link != End; ++Link)
+
+	// A line along a cell edge also touches the adjacent row at the same distance from the destination.
+	// Prefer cells that get closer, otherwise the path can sidestep into a dead end next to a clear row.
+	// The margin only has to exceed the rounding error of the squared distances.
+	const float Margin = _sqr(header().cell_size()) * 0.05f;
+	for (const float MaxDistanceSqr : {Path.DistanceSqr - Margin, Path.DistanceSqr})
 	{
-		const u32 Next = value(Path.Current, Link);
-		if (Next == Path.Previous || Next == Path.Current || !valid_vertex_id(Next))
+		const_iterator Link, End;
+		begin(Path.Current, Link, End);
+		for (; Link != End; ++Link)
 		{
-			continue;
-		}
-
-		const CVertex& Cell = *vertex(Next);
-		Fbox2 Bounds;
-		GetCellBounds(Cell, Bounds);
-		if (!Bounds.pick_exact(Start, Direction))
-		{
-			continue;
-		}
-
-		Fvector2 Center;
-		Center.add(Bounds.min, Bounds.max);
-		Center.mul(0.5f);
-		const float DistanceSqr = _sqr(Center.x - Finish.x) + _sqr(Center.y - Finish.y);
-		if (DistanceSqr > Path.DistanceSqr && Cell.position().xz() != DestXZ)
-		{
-			continue;
-		}
-		if (!is_accessible(Next))
-		{
-			return false;
-		}
-
-		if (Crossing)
-		{
-			// Intersect the entry edge relative to Start to avoid cancellation in world coordinates.
-			if (Link == 0 || Link == 2)
+			const u32 Next = value(Path.Current, Link);
+			if (Next == Path.Previous || Next == Path.Current || !valid_vertex_id(Next))
 			{
-				Crossing->x = Link == 0 ? Bounds.max.x : Bounds.min.x;
-				const float T = Direction.x != 0.f ? (Crossing->x - Start.x) / Direction.x : 0.f;
-				Crossing->y = std::clamp(Start.y + T * Direction.y, Bounds.min.y, Bounds.max.y);
+				continue;
 			}
-			else
-			{
-				Crossing->y = Link == 1 ? Bounds.min.y : Bounds.max.y;
-				const float T = Direction.y != 0.f ? (Crossing->y - Start.y) / Direction.y : 0.f;
-				Crossing->x = std::clamp(Start.x + T * Direction.x, Bounds.min.x, Bounds.max.x);
-			}
-		}
 
-		Path.Previous = Path.Current;
-		Path.Current = Next;
-		Path.DistanceSqr = DistanceSqr;
-		return true;
+			const CVertex& Cell = *vertex(Next);
+			Fbox2 Bounds;
+			GetCellBounds(Cell, Bounds);
+			if (!Bounds.pick_exact(Start, Direction))
+			{
+				continue;
+			}
+
+			Fvector2 Center;
+			Center.add(Bounds.min, Bounds.max);
+			Center.mul(0.5f);
+			const float DistanceSqr = _sqr(Center.x - Finish.x) + _sqr(Center.y - Finish.y);
+			if (DistanceSqr > MaxDistanceSqr && Cell.position().xz() != DestXZ)
+			{
+				continue;
+			}
+			if (!is_accessible(Next))
+			{
+				return false;
+			}
+
+			if (Crossing)
+			{
+				// Intersect the entry edge relative to Start to avoid cancellation in world coordinates.
+				if (Link == 0 || Link == 2)
+				{
+					Crossing->x = Link == 0 ? Bounds.max.x : Bounds.min.x;
+					const float T = Direction.x != 0.f ? (Crossing->x - Start.x) / Direction.x : 0.f;
+					Crossing->y = std::clamp(Start.y + T * Direction.y, Bounds.min.y, Bounds.max.y);
+				}
+				else
+				{
+					Crossing->y = Link == 1 ? Bounds.min.y : Bounds.max.y;
+					const float T = Direction.y != 0.f ? (Crossing->y - Start.y) / Direction.y : 0.f;
+					Crossing->x = std::clamp(Start.x + T * Direction.x, Bounds.min.x, Bounds.max.x);
+				}
+			}
+
+			Path.Previous = Path.Current;
+			Path.Current = Next;
+			Path.DistanceSqr = DistanceSqr;
+			return true;
+		}
 	}
 	return false;
 }
