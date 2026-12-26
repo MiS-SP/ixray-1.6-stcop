@@ -2963,7 +2963,12 @@ void xrServer::Process_event(NET_Packet& P, ClientID sender)
 			{
 				break;
 			}
-			iitem->add_upgrade(upgrade_id);
+
+			// Scripts can repeat event that install_upgrade has already sent.
+			if (!iitem->has_upgrade(upgrade_id))
+			{
+				iitem->add_upgrade(upgrade_id);
+			}
 		}
 		break;
 		case GE_INV_BOX_STATUS:

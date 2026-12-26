@@ -20,6 +20,16 @@ constexpr int SVGStorage_DefaultAtlasSize = 512;
 
 namespace
 {
+constexpr int SvgBorder = 1;
+constexpr int SvgPageSize = SVGStorage_DefaultAtlasSize + 2 * SvgBorder;
+
+Frect SvgPixelRect(const CTextureAtlas::CTextureAtlasElement& Element)
+{
+	const float Left = Element.x();
+	const float Top = Element.y();
+	return Frect().set(Left, Top, Left + Element.w(), Top + Element.h());
+}
+
 IC u64 SvgHashCombineU64(u64 a, u64 b)
 {
 	return a ^ (b + 0x9e3779b97f4a7c15ULL + (a << 6) + (a >> 2));
@@ -65,7 +75,7 @@ void ApplySvgTintToNearWhitePixels(lunasvg::Bitmap& bmp, const SVGTintRGBA& tint
 float CTextureAtlas::CTextureAtlasElement::x() const
 {
 	if (p_placement)
-		return sma_item_x(p_placement);
+		return sma_item_x(p_placement) + SvgBorder;
 
 	assert(false && "early calling! you must init atlas first!");
 	return -1.0f;
@@ -74,7 +84,7 @@ float CTextureAtlas::CTextureAtlasElement::x() const
 float CTextureAtlas::CTextureAtlasElement::y() const
 {
 	if (p_placement)
-		return sma_item_y(p_placement);
+		return sma_item_y(p_placement) + SvgBorder;
 
 	assert(false && "you must init atlas first!");
 	return -1.0f;
@@ -83,7 +93,7 @@ float CTextureAtlas::CTextureAtlasElement::y() const
 float CTextureAtlas::CTextureAtlasElement::w() const
 {
 	if (p_placement)
-		return sma_item_width(p_placement);
+		return sma_item_width(p_placement) - 2 * SvgBorder;
 
 	assert(false && "you must init atlas first!");
 	return -1.0f;
@@ -92,7 +102,7 @@ float CTextureAtlas::CTextureAtlasElement::w() const
 float CTextureAtlas::CTextureAtlasElement::h() const
 {
 	if (p_placement)
-		return sma_item_height(p_placement);
+		return sma_item_height(p_placement) - 2 * SvgBorder;
 
 	assert(false && "you must init atlas first!");
 	return -1.0f;
@@ -301,52 +311,9 @@ void CTextureAtlas::uninit()
 
 bool CTextureAtlas::addRegion(element_lookupid_type& lookup_element_id, const xr_string_view& icon_subpath_name, u32 w, u32 h, const void* pData, u32 pitch)
 {
-	R_ASSERT(m_p_atlas && "must be initialized before calling this method!");
-	R_ASSERT(m_p_texture && "you forgot to call init because texture wasn't initialized!");
-
-	bool result = false;
-	lookup_element_id = element_lookupid_type(-1);
-	if (m_atlas_items.size() >= static_cast<size_t>(std::numeric_limits<element_lookupid_type>::max()))
-	{
+	if (!pData || !w || !h || w > getWidth() || h > getHeight() || (pitch && pitch < w * 4))
 		return false;
-	}
-	if (!pData || w == 0 || h == 0 || w > getWidth() || h > getHeight() || (pitch != 0 && pitch < w * 4))
-	{
-		return false;
-	}
-	if (m_p_atlas && m_p_texture)
-	{
-		smol_atlas_item_t* p_current_placement = sma_item_add(m_p_atlas, w, h);
-		R_ASSERT(p_current_placement && "failed to create logical placement item");
-		result = !!(p_current_placement);
-		if (p_current_placement)
-		{
-			u32 x = static_cast<u32>(sma_item_x(p_current_placement));
-			u32 y = static_cast<u32>(sma_item_y(p_current_placement));
-
-			CTextureAtlasElement item;
-			item.p_placement = p_current_placement;
-
-			// we don't need to store it but we need to calculate at runtime
-		//	u0 = float(x) / float(_w);
-		//	v0 = float(y) / float(_h);
-		//	u1 = float(x + w) / float(_w);
-		//	v1 = float(y + h) / float(_h);
-
-			m_atlas_items.push_back(item);
-
-			m_atlas_items_spatial_indexing.push_back({});
-			lookup_element_id = static_cast<element_lookupid_type>(m_atlas_items.size() - 1);
-			m_atlas_items_spatial_indexing.back().lookup_id = lookup_element_id;
-
-			if (pitch == 0)
-				pitch = w * 4;
-
-			addRegion(x, y, w, h, pData, pitch);
-		}
-	}
-
-	return result;
+	return tryAddRegion(lookup_element_id, icon_subpath_name, w, h) && addData(w, h, pData, pitch);
 }
 
 bool CTextureAtlas::tryAddRegion(element_lookupid_type& lookup_element_id, const xr_string_view& icon_subpath_name, u32 w, u32 h)
@@ -360,10 +327,9 @@ bool CTextureAtlas::tryAddRegion(element_lookupid_type& lookup_element_id, const
 	{
 		return false;
 	}
-	if (m_p_atlas && m_p_texture)
+	if (m_p_atlas && m_p_texture && w && h)
 	{
-		smol_atlas_item_t* p_current_placement = sma_item_add(m_p_atlas, w, h);
-		// A full page is an expected probe failure; the storage will try another atlas.
+		smol_atlas_item_t* p_current_placement = sma_item_add(m_p_atlas, w + 2 * SvgBorder, h + 2 * SvgBorder);
 		result = !!(p_current_placement);
 		if (p_current_placement)
 		{
@@ -383,52 +349,45 @@ bool CTextureAtlas::tryAddRegion(element_lookupid_type& lookup_element_id, const
 
 bool CTextureAtlas::addData(u32 w, u32 h, const void* pData, u32 pitch)
 {
-	if (m_atlas_items.empty() || !pData || w == 0 || h == 0 || (pitch != 0 && pitch < w * 4))
+	if (!m_p_texture || !pData || m_atlas_items.empty())
 	{
 		return false;
 	}
 
-	CTextureAtlasElement& element = m_atlas_items.back();
-	if (w != element.w() || h != element.h())
+	const auto& Element = m_atlas_items.back();
+	if (Element.w() != w || Element.h() != h || (pitch && pitch < w * 4))
 	{
 		return false;
 	}
 
-	u32 x = static_cast<u32>(sma_item_x(element.p_placement));
-	u32 y = static_cast<u32>(sma_item_y(element.p_placement));
-	if (pitch == 0)
-		pitch = w * 4;
+	const u32 Left = sma_item_x(Element.p_placement);
+	const u32 Top = sma_item_y(Element.p_placement);
+	const u32 Width = w + 2 * SvgBorder;
+	const u32 Height = h + 2 * SvgBorder;
 
-	addRegion(x, y, w, h, pData, pitch);
+	// Upload the transparent border with the image, including on reused atlas pages.
+	const u32 RowBytes = w * 4;
+	const u32 SourcePitch = pitch ? pitch : RowBytes;
+	const u32 DestPitch = Width * 4;
+	xr_vector<u8> Pixels(static_cast<size_t>(DestPitch) * Height, 0);
+	const auto* Source = static_cast<const u8*>(pData);
+	for (u32 Row = 0; Row < h; ++Row)
+	{
+		std::memcpy(Pixels.data() + (Row + SvgBorder) * DestPitch + SvgBorder * 4, Source + Row * SourcePitch, RowBytes);
+	}
 
+	PendingUpload Upload;
+	Upload.X = Left;
+	Upload.Y = Top;
+	Upload.Width = Width;
+	Upload.Height = Height;
+	Upload.Pixels = std::move(Pixels);
+	PendingUploads.emplace_back(std::move(Upload));
 	return true;
 }
 
 void CTextureAtlas::getRegion(const xr_string_view& icon_subpath_name, u32& w, u32& h)
 {
-}
-
-void CTextureAtlas::addRegion(u32 x, u32 y, u32 w, u32 h, const void* pData, u32 pitch)
-{
-	if (!m_p_texture || !pData || w == 0 || h == 0 || pitch < w * 4)
-	{
-		return;
-	}
-
-	// Keep the raster alive until the primary render thread can update the GPU texture.
-	PendingUpload Upload;
-	Upload.X = x;
-	Upload.Y = y;
-	Upload.Width = w;
-	Upload.Height = h;
-	const u32 RowPitch = w * 4;
-	Upload.Pixels.resize(static_cast<size_t>(RowPitch) * h);
-	const u8* Source = static_cast<const u8*>(pData);
-	for (u32 Row = 0; Row < h; ++Row)
-	{
-		memcpy(Upload.Pixels.data() + static_cast<size_t>(Row) * RowPitch, Source + static_cast<size_t>(Row) * pitch, RowPitch);
-	}
-	PendingUploads.emplace_back(std::move(Upload));
 }
 
 void CTextureAtlas::FlushPendingUploads()
@@ -1131,10 +1090,7 @@ void CSVGStorage::FillDefaultAtlasUvForSize(int useW, int useH, Frect& result) c
 	const CTextureAtlas::CTextureAtlasElement* pElement = m_default_atlas.findNearest(static_cast<float>(useW), static_cast<float>(useH));
 	if (!pElement)
 		return;
-	const float w = m_default_atlas.getWidth();
-	const float h = m_default_atlas.getHeight();
-	result.lt.set(w * pElement->u0(static_cast<u32>(w)), h * pElement->v0(static_cast<u32>(h)));
-	result.rb.set(w * pElement->u1(static_cast<u32>(w)), h * pElement->v1(static_cast<u32>(h)));
+	result = SvgPixelRect(*pElement);
 }
 
 bool CSVGStorage::TryLookupUvForSize(AtlasConnection& connection, int pixelW, int pixelH, Frect& outUv, bool useNearest, CTextureAtlas** outAtlas)
@@ -1170,10 +1126,7 @@ bool CSVGStorage::TryLookupUvForSize(AtlasConnection& connection, int pixelW, in
 			const CTextureAtlas::CTextureAtlasElement& element = elements[el_id];
 			if (element.w() == rw && element.h() == rh)
 			{
-				const float w = atlas.getWidth();
-				const float h = atlas.getHeight();
-				outUv.lt.set(w * element.u0(static_cast<u32>(w)), h * element.v0(static_cast<u32>(h)));
-				outUv.rb.set(w * element.u1(static_cast<u32>(w)), h * element.v1(static_cast<u32>(h)));
+				outUv = SvgPixelRect(element);
 				if (outAtlas)
 					*outAtlas = &atlas;
 				return true;
@@ -1393,10 +1346,7 @@ void CSVGStorage::ResolveSvgRasterDraw(const std::string_view& filesystemSubpath
 					FactoryPtr<IUIShader>* pSh = atlas.getShader();
 					R_ASSERT(pSh && "must be initialized");
 					pFoundShader = pSh;
-					const float w = atlas.getWidth();
-					const float h = atlas.getHeight();
-					uvRect.lt.set(w * element.u0(static_cast<u32>(w)), h * element.v0(static_cast<u32>(h)));
-					uvRect.rb.set(w * element.u1(static_cast<u32>(w)), h * element.v1(static_cast<u32>(h)));
+					uvRect = SvgPixelRect(element);
 					hasUv = true;
 					foundExact = true;
 					break;
@@ -1563,7 +1513,7 @@ CSVGStorage::AtlasConnection CSVGStorage::allocate(const xr_string& atlasTableKe
 		xr_sprintf(TextureName, sizeof(TextureName), "svg_atlas_%zu", m_storage_atlases.size());
 
 		CTextureAtlas Atlas;
-		const u32 atlas_id = init_atlas(SVGStorage_DefaultAtlasSize, SVGStorage_DefaultAtlasSize, TextureName, Atlas, true);
+		const u32 atlas_id = init_atlas(SvgPageSize, SvgPageSize, TextureName, Atlas, true);
 		Atlas.setID(atlas_id);
 
 		R_ASSERT2(requested_height <= Atlas.getHeight(), "invalid height! Too big height");

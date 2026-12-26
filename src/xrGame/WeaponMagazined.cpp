@@ -3757,6 +3757,24 @@ void CWeaponMagazined::load(IReader &input_packet)
 	load_data		(m_iCurFireMode, input_packet);
 }
 
+void CWeaponMagazined::ValidateFireMode()
+{
+	if (m_iCurFireMode >= m_aFireModes.size())
+	{
+		m_iCurFireMode = m_aFireModes.empty() ? 0 : static_cast<u8>(m_aFireModes.size() - 1);
+	}
+}
+
+bool CWeaponMagazined::net_Spawn(CSE_Abstract* DC)
+{
+	const bool Result = inherited::net_Spawn(DC);
+
+	// The saved index may refer to a mode added by an upgrade or config that is no longer present
+	ValidateFireMode();
+
+	return Result;
+}
+
 void CWeaponMagazined::net_Export	(NET_Packet& P)
 {
 	inherited::net_Export (P);
@@ -3769,6 +3787,7 @@ void CWeaponMagazined::net_Import	(NET_Packet& P)
 	inherited::net_Import (P);
 
 	m_iCurFireMode = P.r_u8();
+	ValidateFireMode();
 	SetQueueSize(GetCurrentFireMode());
 }
 

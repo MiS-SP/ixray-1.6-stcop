@@ -757,10 +757,9 @@ CUIDragItem* CUICellItem::CreateDragItem()
 		r.y2			= r.y1 + t1;
 	}
 	tmp->Init(GetShader(), r, GetUIStaticItem().GetTextureRect());
-	const bool enable3DIcons = EngineExternal()[EEngineExternalGame::Enable3DIcons];
-	if (enable3DIcons && GetVisual())
+	if (auto* Visual = GetVisual())
 	{
-		tmp->wnd()->SetVisual(GetVisual());
+		tmp->wnd()->SetVisual(Visual);
 		Fvector xyz = GetXYZ();
 		if (m_pParentList->GetVerticalPlacement())
 		{
@@ -769,7 +768,7 @@ CUIDragItem* CUICellItem::CreateDragItem()
 		tmp->wnd()->SetXYZ(xyz);
 		tmp->wnd()->SetScaleFactor(GetScaleFactor());
 		tmp->wnd()->SetIconOffset(GetIconOffset());
-		tmp->wnd()->SetBonesVisible(GetVisual()->dcast_PKinematics());
+		tmp->wnd()->SetBonesVisible(Visual->dcast_PKinematics());
 	}
 	else
 	{

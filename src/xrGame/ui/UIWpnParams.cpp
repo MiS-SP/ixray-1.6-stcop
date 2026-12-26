@@ -387,7 +387,7 @@ bool CUIWpnParams::SetAmmoIcon(size_t Index, const shared_str& Section, bool Rel
 	{
 		return false;
 	}
-	if (Display3DIcons)
+	if (Params._3d_static_visual)
 	{
 		Icon.Window->SetVisual(shared_str(Params._3d_static_visual));
 		Icon.Window->SetXYZ(Params._3d_static_rotate);

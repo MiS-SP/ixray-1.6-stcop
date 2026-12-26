@@ -15,6 +15,7 @@ Current branch uses separate `xrRender_R1`, `xrRender_R2`, and `xrRender_R4` cli
 | [item-parameters.md](item-parameters.md) | Inventory parameter rows, signs, icon colors |
 | [build.md](build.md) | Targets and CMake options |
 | [cmake-flags.md](cmake-flags.md) | Full CMake flag reference and release settings (Russian) |
+| [editor-autotest.md](editor-autotest.md) | SDK fixtures, editor regression checks and stress runs |
 | [style.md](style.md) | RAII, types, platform split |
 
 Agent entry: [AGENTS.md](../../AGENTS.md).

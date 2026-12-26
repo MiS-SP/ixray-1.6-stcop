@@ -523,6 +523,14 @@ bool CInventory::DropItem(CGameObject* pObj, bool just_before_destroy, bool dont
 			{
 				current_ui->OnInventoryAction(pIItem, GE_OWNERSHIP_REJECT);
 			}
+			else if (just_before_destroy && current_ui->GetCarbodyMenu() && current_ui->GetCarbodyMenu()->GetMenuMode() == mmDeadBodySearch)
+			{
+				// Destroy event removes item without corresponding UI move.
+				if (m_pOwner == current_ui->GetCarbodyMenu()->GetPartner())
+				{
+					current_ui->OnInventoryAction(pIItem, GE_OWNERSHIP_REJECT);
+				}
+			}
 		};
 
 		pObj->H_SetParent(0, dont_create_shell);
@@ -777,7 +785,7 @@ void CInventory::Activate(u16 slot, bool bForce, bool ForceHide)
 		{
 			if (CHudItem* hud_item = ActiveItem() ? ActiveItem()->cast_hud_item() : nullptr)
 			{
-				if (hud_item->SendDeactivateItem(false))
+				if (hud_item->SendDeactivateItem(ForceHide))
 				{
 					m_iNextActiveSlot = NO_ACTIVE_SLOT;
 				}
