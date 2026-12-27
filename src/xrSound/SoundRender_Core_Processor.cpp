@@ -8,14 +8,45 @@
 #include "SoundRender_TargetA.h"
 #include "SoundRender_Source.h"
 
-CSoundRender_Emitter*	CSoundRender_Core::i_play(ref_sound* S, bool _loop, float delay)
+CSoundRender_Emitter* CSoundRender_Core::i_play(ref_sound* S, u32 Flags, float Delay)
 {
-	VERIFY					(S->_p->feedback==0);
-	CSoundRender_Emitter* E	=	new CSoundRender_Emitter();
-	S->_p->feedback			=	E;
-	E->start				(S,_loop,delay);
-	s_emitters.push_back	(E);
-	return E;
+	auto* Emitter = static_cast<CSoundRender_Emitter*>(S->_feedback());
+	if (Emitter)
+	{
+		Emitter->rewind();
+	}
+	else
+	{
+		Emitter = new CSoundRender_Emitter();
+		S->_p->feedback = Emitter;
+		Emitter->start(S, (Flags & sm_Looped) != 0, Delay);
+		s_emitters.push_back(Emitter);
+	}
+
+	// A replay reuses the emitter, but has its own AI notification.
+	using Propagation = CSoundRender_Emitter::AIPropagation;
+	Emitter->Propagation = (Flags & sm_NoAIEvents) ? Propagation::Disabled :
+		(Flags & sm_OneAIEvent) ? Propagation::Once : Propagation::Periodic;
+	return Emitter;
+}
+
+void CSoundRender_Core::SyncStreamerMode()
+{
+	// A single mode snapshot for the entire audio update, including deferred starts.
+	const bool Enabled = IsStreamerModeEnabled() && !StreamerRules.Empty();
+	const bool Changed = Enabled != StreamerModeActive || (Enabled && ActiveRulesRevision != StreamerRules.Revision);
+	if (!Changed && !TailQueuePending)
+	{
+		return;
+	}
+
+	StreamerModeActive = Enabled;
+	ActiveRulesRevision = StreamerRules.Revision;
+	TailQueuePending = false;
+	for (CSoundRender_Emitter* Emitter : s_emitters)
+	{
+		Emitter->SyncFilter(Changed);
+	}
 }
 
 void CSoundRender_Core::update	( const Fvector& P, const Fvector& D, const Fvector& N )
@@ -24,6 +55,7 @@ void CSoundRender_Core::update	( const Fvector& P, const Fvector& D, const Fvect
 
 	if (0==bReady)				return;
     bLocked						= true;
+	SyncStreamerMode();
 	float new_tm				= Timer.GetElapsed_sec();
 	fTimer_Delta				= new_tm-fTimer_Value;
 //.	float dt					= float(Timer_Delta)/1000.f;

@@ -122,16 +122,40 @@ void CSoundRender_Source::load(const char* name)
 
 	fname				= N;
 
-	xr_strconcat(fn,N,".ogg");
-	if (!FS.exist("$level$",fn))	FS.update_path	(fn,"$game_sounds$",fn);
-
-	if (!FS.exist(fn)) {
+	const auto* File = FS.exist(fn, "$level$", N, ".ogg");
+	if (!File)
+	{
+		File = FS.exist(fn, "$game_sounds$", N, ".ogg");
+	}
+	// Retain only the provider of the opened resource. A VFS entry can be replaced on rescan.
+	Missing = !File;
+	Wrapped = File && File->wrap;
+	ArchiveIndex = File ? File->vfs : u32(-1);
+	ClassifiedRevision = 0;
+	if (File)
+	{
+		// Open the same canonical VFS entry that supplied the origin for the rule.
+		xr_strcpy(fn, File->name);
+	}
+	else
+	{
 		FS.update_path(fn,"$game_sounds$", "$no_sound.ogg");
 		Msg("! Can't find sound '%s'", fname.c_str());
 	}
 
 	LoadWave			(fn);
 	SoundRender->cache.cat_create	(CAT, dwBytesTotal);
+}
+
+bool CSoundRender_Source::IsStreamerMuted()
+{
+	const auto& Rules = SoundRender->StreamerRules;
+	if (ClassifiedRevision != Rules.Revision)
+	{
+		StreamerMuted = !Missing && Rules.Matches(*fname, Wrapped, ArchiveIndex);
+		ClassifiedRevision = Rules.Revision;
+	}
+	return StreamerMuted;
 }
 
 void CSoundRender_Source::unload()

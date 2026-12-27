@@ -24,6 +24,8 @@ class CSoundRender_Source
 	: public CSound_source
 {
 public:
+	u32 SourceIndex = 0;
+	bool IsStreamerMuted();
 	shared_str				pname;
 	shared_str				fname;
 	cache_cat				CAT;
@@ -39,6 +41,12 @@ public:
 	float					m_fMaxAIDist;
 	u32						m_uGameType;
 private:
+	u32 ArchiveIndex = u32(-1);
+	u32 ClassifiedRevision = 0;
+	bool Wrapped = false;
+	bool Missing = false;
+	bool StreamerMuted = false;
+
 	OggVorbis_File			m_ovf;
 	IReader*				m_wave;
 
@@ -58,4 +66,5 @@ public:
 	virtual float			base_volume				() const	{return m_fBaseVolume;}
 	virtual u16				channels_num			() const	{return m_wformat.nChannels;}
 	virtual u32				bytes_total				() const	{return dwBytesTotal;}
+	float MaxAIDistance() const override { return m_fMaxAIDist; }
 };

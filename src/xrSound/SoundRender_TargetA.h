@@ -19,11 +19,12 @@ public:
     ALuint						buf_block;
 private:
 	ALuint EffectSlot = AL_EFFECTSLOT_NULL;
-	void						fill_block				(ALuint BufferID);
+	void fill_block(ALuint BufferID, u32 ReplacedBlock = 0);
 public:
 								CSoundRender_TargetA	();
 	virtual 					~CSoundRender_TargetA	();
 
+	void RefreshQueue(bool ModeChanged, u32 PreviousLoopLength);
 	void SetEffectSlot(ALuint NewSlot);
 	virtual bool				_initialize				();
 	virtual void				_destroy				();

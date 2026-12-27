@@ -100,52 +100,65 @@ void HUD_SOUND_ITEM::DestroySound(HUD_SOUND_ITEM& hud_snd)
 	hud_snd.m_activeSnd = nullptr;
 }
 
+namespace
+{
+	HUD_SOUND_ITEM::SSnd* SelectHudSound(HUD_SOUND_ITEM& Item, u8 Index)
+	{
+		if (Item.sounds.empty())
+		{
+			Item.m_activeSnd = nullptr;
+			return nullptr;
+		}
+
+		if (Item.m_b_exclusive)
+		{
+			HUD_SOUND_ITEM::StopSound(Item);
+		}
+
+		const u32 Count = static_cast<u32>(Item.sounds.size());
+		const u32 Selected = Index != u8(-1) && Index < Count ? Index : Random.randI(Count);
+		Item.m_activeSnd = &Item.sounds[Selected];
+		return Item.m_activeSnd;
+	}
+
+	float HudSoundVolume(const HUD_SOUND_ITEM::SSnd& Layer)
+	{
+		// The HUD playback scale does not affect AI hearing.
+		const float Volume = Layer.volume * HUD_SOUND_ITEM::g_fHudSndVolumeFactor;
+		return _valid(Volume) ? Volume : 0.f;
+	}
+
+	void PlayHudSoundLayer(HUD_SOUND_ITEM::SSnd& Layer, const Fvector& Position, const CObject* Parent, bool HudMode, bool AllowOverlap, u32 Flags)
+	{
+		if (HudMode)
+		{
+			Flags |= sm_2D;
+		}
+
+		float Volume = HudSoundVolume(Layer);
+		float PlaybackScale = HudMode ? psHUDSoundVolume : 1.0f;
+		Fvector SoundPosition = HudMode ? zero_vel : Position;
+		auto* Owner = const_cast<CObject*>(Parent);
+		if (AllowOverlap)
+		{
+			Layer.snd.play_no_feedback(Owner, Flags, Layer.delay, &SoundPosition, &Volume,
+				&HUD_SOUND_ITEM::g_fHudSndFrequency, nullptr, &PlaybackScale);
+		}
+		else
+		{
+			Layer.snd.play_at_pos(Owner, SoundPosition, Flags, Layer.delay);
+			Layer.snd.set_volume(Volume);
+			Layer.snd.set_frequency(HUD_SOUND_ITEM::g_fHudSndFrequency);
+			Layer.snd.SetBaseVolumeScale(PlaybackScale);
+		}
+	}
+}
+
 void HUD_SOUND_ITEM::PlaySound(HUD_SOUND_ITEM& hud_snd, const Fvector& position, const CObject* parent, bool b_hud_mode, bool looped, bool allowOverlap, u8 index)
 {
-	if (hud_snd.sounds.empty())
+	if (SSnd* Layer = SelectHudSound(hud_snd, index))
 	{
-		return;
-	}
-
-    if (hud_snd.m_b_exclusive)
-	{
-		StopSound(hud_snd);
-	}
-
-	u32 flags = b_hud_mode ? sm_2D : 0;
-
-	if (looped)
-	{
-		flags |= sm_Looped;
-	}
-
-	u32 sounds_pool_size = (u32)hud_snd.sounds.size();
-	if (index != u8(-1) && index < sounds_pool_size)
-	{
-		hud_snd.m_activeSnd = &hud_snd.sounds[index];
-	}
-	else
-	{
-		hud_snd.m_activeSnd = &hud_snd.sounds[Random.randI(sounds_pool_size)];
-	}
-
-	// AI sound propagation uses Volume before the HUD playback scale.
-	float Volume = hud_snd.m_activeSnd->volume * g_fHudSndVolumeFactor;
-	float PlaybackScale = b_hud_mode ? psHUDSoundVolume : 1.0f;
-	Fvector Position = (flags & sm_2D) ? zero_vel : position;
-
-	if (!allowOverlap)
-	{
-		auto& Sound = hud_snd.m_activeSnd->snd;
-		Sound.play_at_pos(const_cast<CObject*>(parent), Position, flags, hud_snd.m_activeSnd->delay);
-		Sound.set_volume(Volume);
-		Sound.set_frequency(g_fHudSndFrequency);
-		Sound.SetBaseVolumeScale(PlaybackScale);
-	}
-	else
-	{
-		hud_snd.m_activeSnd->snd.play_no_feedback(const_cast<CObject*>(parent), flags, hud_snd.m_activeSnd->delay,
-			&Position, &Volume, &g_fHudSndFrequency, nullptr, &PlaybackScale);
+		PlayHudSoundLayer(*Layer, position, parent, b_hud_mode, allowOverlap, looped ? sm_Looped : 0);
 	}
 }
 
@@ -310,12 +323,46 @@ void HUD_SOUND_COLLECTION_LAYERED::SetPosition(const char* alias, const Fvector&
 
 void HUD_SOUND_COLLECTION_LAYERED::PlaySound(const char* alias, const Fvector& position, const CObject* parent, bool hud_mode, bool looped, bool allowOverlap, u8 index)
 {
-	for (HUD_SOUND_COLLECTION& it : m_sound_items)
+	// LoadSound replaces the whole alias and appends its layers together.
+	const auto Matches = [alias](const HUD_SOUND_COLLECTION& Collection) { return Collection.m_alias == alias; };
+	const auto First = std::find_if(m_sound_items.begin(), m_sound_items.end(), Matches);
+	auto Last = First;
+	HUD_SOUND_ITEM::SSnd* ShotLayer = nullptr;
+	float BestRange = 0.f;
+	for (; Last != m_sound_items.end() && Matches(*Last); ++Last)
 	{
-		if (it.m_alias == alias)
+		// Pick each variation once. Keep distance and volume from the same layer.
+		HUD_SOUND_ITEM* Item = Last->FindSoundItem(alias, false);
+		auto* Layer = Item ? SelectHudSound(*Item, index) : nullptr;
+		if (!Layer || looped || !Layer->snd.handle() || Layer->snd._sound_type() != st_Shooting || !Layer->snd._g_type())
 		{
-			it.PlaySound(alias, position, parent, hud_mode, looped, allowOverlap, index);
+			continue;
 		}
+
+		const float Volume = HudSoundVolume(*Layer);
+		const float Range = CSound_params::AIEventRange(Layer->snd.handle()->MaxAIDistance(), Volume);
+		if (Range > BestRange || (Range == BestRange && ShotLayer && Volume > HudSoundVolume(*ShotLayer)))
+		{
+			ShotLayer = Layer;
+			BestRange = Range;
+		}
+	}
+
+	for (auto It = First; It != Last; ++It)
+	{
+		HUD_SOUND_ITEM* Item = It->FindSoundItem(alias, false);
+		if (!Item || !Item->m_activeSnd)
+		{
+			continue;
+		}
+
+		auto& Layer = *Item->m_activeSnd;
+		u32 Flags = looped ? sm_Looped : 0;
+		if (!looped && Layer.snd.handle() && Layer.snd._sound_type() == st_Shooting)
+		{
+			Flags = (&Layer == ShotLayer) ? sm_OneAIEvent : sm_NoAIEvents;
+		}
+		PlayHudSoundLayer(Layer, position, parent, hud_mode, allowOverlap, Flags);
 	}
 }
 

@@ -74,6 +74,7 @@ void CSoundRender_TargetA::start			(CSoundRender_Emitter* E)
 
 	// Calc storage
 	buf_block		= sdef_target_block * E->source()->m_wformat.nAvgBytesPerSec / 1000;
+	buf_block -= buf_block % E->source()->m_wformat.nBlockAlign;
     if (g_target_temp_data.size() < buf_block)
     {
         g_target_temp_data.resize(buf_block);
@@ -109,10 +110,84 @@ void	CSoundRender_TargetA::rewind			()
 
 	A_CHK			(alSourceStop(pSource));
 	A_CHK			(alSourcei	(pSource, AL_BUFFER,   false));
-	for (u32 buf_idx=0; buf_idx<sdef_target_count; buf_idx++)
-		fill_block	(pBuffers[buf_idx]);
-	A_CHK			(alSourceQueueBuffers	(pSource, sdef_target_count, pBuffers));	
-	A_CHK			(alSourcePlay			(pSource));
+	render();
+}
+
+void CSoundRender_TargetA::RefreshQueue(bool ModeChanged, u32 PreviousLoopLength)
+{
+	const u32 Changed = PreviousLoopLength ? 0 : m_pEmitter->QueueChanges(buf_block, ModeChanged);
+	if (!buf_block || (!PreviousLoopLength && !Changed))
+	{
+		return;
+	}
+
+	ALint State = AL_INITIAL;
+	A_CHK(alGetSourcei(pSource, AL_SOURCE_STATE, &State));
+	if (State != AL_PLAYING)
+	{
+		// Normal underrun recovery will replace every processed buffer.
+		return;
+	}
+
+	A_CHK(alSourcePause(pSource));
+	A_CHK(alGetSourcei(pSource, AL_SOURCE_STATE, &State));
+	if (State != AL_PAUSED)
+	{
+		return;
+	}
+
+	// AL_BYTE_OFFSET is relative to the oldest queued buffer, including processed ones.
+	ALint Offset = 0;
+	A_CHK(alGetSourcei(pSource, AL_BYTE_OFFSET, &Offset));
+	if (Offset < 0 || static_cast<u32>(Offset) >= sdef_target_count * buf_block)
+	{
+		A_CHK(alSourcePlay(pSource));
+		return;
+	}
+	const u32 End = m_pEmitter->get_cursor(true);
+	if (PreviousLoopLength)
+	{
+		// A tail changed the period after the decoder wrapped. Recover the actual playhead
+		// with the old period, then render the new sequence from that same position.
+		const u32 Ahead = sdef_target_count * buf_block - static_cast<u32>(Offset);
+		m_pEmitter->set_cursor(u32((u64(End) + PreviousLoopLength - Ahead % PreviousLoopLength) % PreviousLoopLength));
+		rewind();
+		return;
+	}
+
+	const u32 First = static_cast<u32>(Offset) / buf_block;
+	if (!(Changed >> First))
+	{
+		A_CHK(alSourcePlay(pSource));
+		return;
+	}
+
+	// Buffers must be detached before changing their PCM. Keep the actual queue order,
+	// skip already played blocks and reuse every unaffected OpenAL buffer as-is.
+	ALuint Buffers[sdef_target_count] = {};
+	A_CHK(alSourceStop(pSource));
+	alSourceUnqueueBuffers(pSource, sdef_target_count, Buffers);
+	if (alGetError() != AL_NO_ERROR || !Buffers[0])
+	{
+		// A backend that cannot detach the whole queue must not replay stale PCM.
+		m_pEmitter->set_cursor(m_pEmitter->QueuePosition(End, sdef_target_count * buf_block - static_cast<u32>(Offset)));
+		rewind();
+		return;
+	}
+	for (u32 Index = First; Index < sdef_target_count; ++Index)
+	{
+		const u32 Bit = 1u << Index;
+		if (Changed & Bit)
+		{
+			const u32 Position = m_pEmitter->QueuePosition(End, (sdef_target_count - Index) * buf_block);
+			m_pEmitter->set_cursor(Position);
+			fill_block(Buffers[Index], Bit);
+		}
+	}
+	m_pEmitter->set_cursor(End);
+	A_CHK(alSourceQueueBuffers(pSource, sdef_target_count, Buffers));
+	A_CHK(alSourcei(pSource, AL_BYTE_OFFSET, Offset));
+	A_CHK(alSourcePlay(pSource));
 }
 
 void	CSoundRender_TargetA::update			()
@@ -200,7 +275,7 @@ void	CSoundRender_TargetA::fill_parameters()
 	VERIFY2(m_pEmitter,SE->source()->file_name());
 }
 
-void	CSoundRender_TargetA::fill_block(ALuint BufferID)
+void	CSoundRender_TargetA::fill_block(ALuint BufferID, u32 ReplacedBlock)
 {
     R_ASSERT(m_pEmitter);
     const WAVEFORMATEX& Format = m_pEmitter->source()->m_wformat;
@@ -212,7 +287,7 @@ void	CSoundRender_TargetA::fill_block(ALuint BufferID)
         g_target_temp_data.resize(BlockSize);
     }
 
-    m_pEmitter->fill_block(g_target_temp_data.data(), BlockSize);
+	m_pEmitter->fill_block(g_target_temp_data.data(), BlockSize, ReplacedBlock);
     A_CHK(alBufferData(BufferID, format, g_target_temp_data.data(), (int)BlockSize, Format.nSamplesPerSec));
 }
 

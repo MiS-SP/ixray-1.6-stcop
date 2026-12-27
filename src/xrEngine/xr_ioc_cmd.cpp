@@ -503,6 +503,55 @@ public :
 
 };
 
+class StreamerModeCommand final : public CCC_Boolean
+{
+public:
+	explicit StreamerModeCommand(const char* Name) : CCC_Boolean(Name, &Enabled)
+	{
+	}
+
+	void Execute(const char* Args) override
+	{
+		CCC_Boolean::Execute(Args);
+		SetStreamerModeEnabled(Enabled);
+	}
+
+	void Status(TStatus& Result) override
+	{
+		// bind_console toggles the bool directly and then queries the command without arguments.
+		if (Enabled != IsStreamerModeEnabled())
+		{
+			SetStreamerModeEnabled(Enabled);
+		}
+		CCC_Boolean::Status(Result);
+	}
+
+private:
+	bool Enabled = IsStreamerModeEnabled();
+};
+
+class StreamerRulesCommand final : public IConsole_Command
+{
+public:
+	explicit StreamerRulesCommand(const char* Name) : IConsole_Command(Name)
+	{
+	}
+
+	void Execute(const char*) override
+	{
+		InvalidSyntax();
+	}
+
+	void Status(TStatus& Result) override
+	{
+		xr_strcpy(Result, GetStreamerRulesId());
+	}
+
+	void Save(IWriter*) override
+	{
+	}
+};
+
 class CCC_SND_Restart : public IConsole_Command
 {
 public:
@@ -881,6 +930,8 @@ void CCC_Register()
 	CMD2(CCC_Float,		"snd_volume_eff",		&psSoundVEffects);
 	CMD2(CCC_Float,		"snd_volume_music",		&psSoundVMusic);
 	CMD2(CCC_Float,		"snd_volume_shooting",	&psSoundVShooting);
+	CMD1(StreamerModeCommand, "snd_streamer_mode");
+	CMD1(StreamerRulesCommand, "snd_streamer_rules");
 	CMD1(CCC_SND_Restart,"snd_restart"			);
 	CMD3(CCC_Mask32,		"snd_acceleration",		&psSoundFlags,		ss_Hardware	);
 	CMD3(CCC_Mask32,		"snd_efx",				&psSoundFlags,		ss_EFX		);

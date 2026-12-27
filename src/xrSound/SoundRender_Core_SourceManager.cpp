@@ -17,6 +17,7 @@ CSoundRender_Source*	CSoundRender_Core::i_create_source		(const char* name)
 
 	// Load a _new one
 	CSoundRender_Source* S	= new CSoundRender_Source	();
+	S->SourceIndex = static_cast<u32>(s_sources.size());
 	S->load					(id);
 	s_sources.push_back		(S);
 	return S;

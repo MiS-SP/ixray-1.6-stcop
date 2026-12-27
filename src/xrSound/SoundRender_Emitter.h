@@ -8,6 +8,29 @@
 class CSoundRender_Emitter : public CSound_emitter
 {
 	float						starting_delay;
+	// Only compound sounds need a playlist. Rewind and loops can revisit a consumed tail.
+	struct Sequence
+	{
+		// A looping playlist stores each period once. A change starts a new span.
+		struct Span
+		{
+			u32 First;
+			u32 Offset;
+		};
+		xr_vector<Span> Changes;
+		xr_vector<u32> Sources;
+		u32 Count = 0;
+		u32 Index = 0;
+		u32 Visited = 0;
+		void Append(u32 SourceIndex);
+		u32 SourceId(u32 Part) const;
+		CSoundRender_Source* At(u32 Part) const;
+		u32 LateTail = u32(-1);
+		u32 MutedBlocks = 0;
+	};
+	xr_unique_ptr<Sequence> Parts;
+	void BeginSequence();
+	u32 FilteredBlocks(u32 BlockSize) const;
 public:
 	enum State
 	{
@@ -38,6 +61,10 @@ public:
 	
 	u32							get_bytes_total()const;
 	float						get_length_sec()const;
+	void TailAttached(u32 PreviousLength, u32 SourceIndex);
+	void SyncFilter(bool ModeChanged);
+	u32 QueueChanges(u32 BlockSize, bool ModeChanged);
+	u32 QueuePosition(u32 End, u32 BytesBehind) const;
 
 	float						priority_scale;
 	float						smooth_volume;
@@ -56,6 +83,14 @@ public:
 	bool						bIntro;
 	bool						bStopping;
 	bool						bRewind;
+	bool Filtered = false;
+	enum class AIPropagation : u8
+	{
+		Periodic,
+		Once,
+		Disabled
+	};
+	AIPropagation Propagation = AIPropagation::Periodic;
 	float						fTimeStarted;			// time of "Start"
 	float						fTimeToStop;			// time to "Stop"
 	float						fTimeToPropagade;
@@ -65,7 +100,6 @@ public:
 	
 	void						set_cursor				(u32 p);
 	u32							get_cursor				(bool b_absolute) const;
-	void						move_cursor				(int offset);
 
 public:
 	void						Event_Propagade			();
@@ -85,7 +119,7 @@ public:
 	virtual void				set_priority			(float p)				{ priority_scale = p;									}
 	virtual	CSound_params		get_params				()						{ return p_source;										}
 
-	void						fill_block				(void*	ptr, u32 size);
+	void fill_block(u8* Destination, u32 Size, u32 ReplacedBlock = 0);
 	void						fill_data				(u8*	ptr, u32 offset, u32 size);
 
 	float						priority				();

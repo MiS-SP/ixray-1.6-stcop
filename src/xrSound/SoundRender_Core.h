@@ -3,6 +3,7 @@
 #include "SoundRender.h"
 #include "SoundRender_Environment.h"
 #include "SoundRender_Cache.h"
+#include "StreamerAudio.h"
 
 class CNotificationClient;
 
@@ -39,6 +40,9 @@ protected:
 	CDB::MODEL*							geom_MODEL;
 	CDB::MODEL*							geom_ENV;
 
+	u32 ActiveRulesRevision = 0;
+	void SyncStreamerMode();
+
 	// Containers
 	xr_vector<CSoundRender_Source*>		s_sources;
 	xr_vector<CSoundRender_Emitter*>	s_emitters;
@@ -51,6 +55,13 @@ protected:
 
 	int									m_iPauseCounter;
 public:
+	StreamerAudio::Rules StreamerRules;
+	bool StreamerModeActive = false;
+	bool TailQueuePending = false;
+
+	// The source cache is append-only until _clear. Indices survive vector reallocations.
+	CSoundRender_Source* SourceAt(u32 Index) const { return s_sources[Index]; }
+
 	// Cache
 	CSoundRender_Cache					cache;
 	u32									cache_bytes_per_line;
@@ -111,7 +122,7 @@ public:
 public:
 	CSoundRender_Source*				i_create_source			( const char* name				);
 	void								i_destroy_source		( CSoundRender_Source*  S	);
-	CSoundRender_Emitter*				i_play					( ref_sound* S, bool _loop, float delay	);
+	CSoundRender_Emitter* i_play(ref_sound* S, u32 Flags, float Delay);
 	void								i_start					( CSoundRender_Emitter* E	);
 	void								i_stop					( CSoundRender_Emitter* E	);
 	void								i_rewind				( CSoundRender_Emitter* E	);

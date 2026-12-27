@@ -30,9 +30,13 @@ void CSoundRender_Emitter::update(float dt)
 	VERIFY2(!!(owner_data) || (!(owner_data)&&(m_current_state==stStopped)),"owner");
 	VERIFY2(owner_data?*(int*)(&owner_data->feedback):1,"owner");
 
-	if (bRewind){
-		if (target)		SoundRender->i_rewind	(this);
-		bRewind			= false;
+	if (bRewind)
+	{
+		if (target && !Filtered && !iPaused)
+		{
+			SoundRender->i_rewind(this);
+		}
+		bRewind = false;
 	}
 
 	switch (m_current_state)	
@@ -224,8 +228,11 @@ void CSoundRender_Emitter::update(float dt)
 	bMoved									= false;
 	if (m_current_state != stStopped)
 	{
-		if (fTime	>=	fTimeToPropagade)		
-			Event_Propagade					();
+		if ((Propagation == AIPropagation::Periodic && fTime >= fTimeToPropagade) ||
+			(Propagation == AIPropagation::Once && !iPaused))
+		{
+			Event_Propagade();
+		}
 	}else 
 	if (owner_data)	
 	{
@@ -312,10 +319,13 @@ bool CSoundRender_Emitter::update_culling(float dt)
 	clamp(fade_volume, 0.f, 1.f);
 	// Update smoothing
 	const float AudibleVolume = p_source.base_volume * volume_att * occluder_volume * fade_volume;
-	smooth_volume = AudibleVolume * volume_factor;
+	// Keep the normal fade clock. Compound buffers are filtered per part during PCM output.
+	smooth_volume = Filtered ? 0.f : AudibleVolume * volume_factor;
 
-	if (Muted || AudibleVolume < psSoundCull)
-		return false;	// allow volume to go up
+	if (Filtered || Muted || AudibleVolume < psSoundCull)
+	{
+		return false;
+	}
 	// Here we has enought "PRIORITY" to be soundable
 	// If we are playing already, return OK
 	// --- else check availability of resources

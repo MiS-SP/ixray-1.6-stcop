@@ -1,5 +1,7 @@
 #pragma once
 
+#include <algorithm>
+
 #ifdef XRSOUND_EXPORTS
 	#define XRSOUND_API __declspec(dllexport)
 #else
@@ -35,6 +37,10 @@ XRSOUND_API extern int				psSoundCacheSizeMB		;
 XRSOUND_API extern xr_token*		snd_devices_token		;
 XRSOUND_API extern u32				snd_device_id			;
 
+XRSOUND_API bool IsStreamerModeEnabled();
+XRSOUND_API void SetStreamerModeEnabled(bool Enabled);
+XRSOUND_API const char* GetStreamerRulesId();
+
 // Flags
 enum {
 	ss_Hardware			= (1ul<<1ul),	//!< Use hardware mixing only
@@ -58,6 +64,8 @@ enum {
 	sm_Looped			= (1ul<<0ul),	//!< Looped
 	sm_2D				= (1ul<<1ul),	//!< 2D mode
 	sm_Intro			= (1ul<<2ul),	//!< Only for music and video
+	sm_OneAIEvent = 1u << 3, // Notify AI once, independently of playback duration.
+	sm_NoAIEvents = 1u << 4, // Audio-only layer of a shared event.
 	sm_forcedword		= u32(-1),
 };
 enum esound_type
@@ -157,6 +165,7 @@ public:
 	virtual const char*			file_name				( ) const			= 0;
 	virtual u16				channels_num			( ) const			= 0;
 	virtual u32				bytes_total				( ) const			= 0;
+	virtual float MaxAIDistance() const = 0;
 };
 
 /// definition (Sound Source)
@@ -176,6 +185,11 @@ public:
 	float					min_distance;
 	float					max_distance;
 	float					max_ai_distance;
+
+	static float AIEventRange(float MaxDistance, float Volume)
+	{
+		return std::min(MaxDistance, MaxDistance * Volume);
+	}
 };
 
 /// definition (Sound Interface)

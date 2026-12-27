@@ -12,6 +12,7 @@
 #include "SoundRender_Source.h"
 #include "SoundRender_Emitter.h"
 #include <AL/efx.h>
+#include <atomic>
 
 int		psSoundTargets			= 1024 - 32;
 Flags32	psSoundFlags			= { ss_Hardware };
@@ -33,6 +34,23 @@ float	psSoundVPlayers = 1.f;
 
 CSoundRender_Core*				SoundRender = nullptr;
 CSound_manager_interface*		Sound		= nullptr;
+
+static std::atomic_bool g_StreamerMode = false;
+
+bool IsStreamerModeEnabled()
+{
+	return g_StreamerMode.load(std::memory_order_relaxed);
+}
+
+void SetStreamerModeEnabled(bool Enabled)
+{
+	g_StreamerMode.store(Enabled, std::memory_order_relaxed);
+}
+
+const char* GetStreamerRulesId()
+{
+	return SoundRender ? SoundRender->StreamerRules.GetId() : "none";
+}
 
 CSoundRender_Core::CSoundRender_Core	()
 {
@@ -72,6 +90,7 @@ CSoundRender_Core::~CSoundRender_Core()
 void CSoundRender_Core::_initialize(int stage)
 {
 	Timer.Start					( );
+	StreamerRules.Load();
 
     // load environment
 	env_load					();
@@ -150,6 +169,8 @@ void CSoundRender_Core::env_unload	()
 
 void CSoundRender_Core::_restart		()
 {
+	StreamerRules.Load();
+
 	cache.destroy				();
 	cache.initialize			(psSoundCacheSizeMB*1024,cache_bytes_per_line);
 	env_apply					();
@@ -302,8 +323,12 @@ void	CSoundRender_Core::attach_tail				( ref_sound& S, const char* fName)
 	CSoundRender_Source* s			= SoundRender->i_create_source(fn);
 	S._p->dwBytesTotal				+= s->bytes_total();
 	S._p->fTimeTotal				+= s->length_sec();
-    if(S._feedback())
-    	((CSoundRender_Emitter*)S._feedback())->fTimeToStop		+= s->length_sec();
+	if (S._feedback())
+	{
+		auto* Emitter = static_cast<CSoundRender_Emitter*>(S._feedback());
+		Emitter->fTimeToStop += s->length_sec();
+		Emitter->TailAttached(S._p->dwBytesTotal - s->bytes_total(), s->SourceIndex);
+	}
 
 	SoundRender->i_destroy_source	(s);
 }
@@ -326,8 +351,7 @@ void	CSoundRender_Core::play					( ref_sound& S, CObject* O, u32 flags, float de
 {
 	if (!bPresent || (0==S._handle()))return;
 	S._p->g_object		= O;
-	if (S._feedback())	((CSoundRender_Emitter*)S._feedback())->rewind ();
-	else				i_play					(&S,flags&sm_Looped,delay);
+	i_play(&S, flags, delay);
 
 	if (flags & sm_2D)
 		S._feedback()->switch_to_2D();
@@ -352,7 +376,7 @@ void	CSoundRender_Core::play_no_feedback		( ref_sound& S, CObject* O, u32 flags,
 	S._p->fn_attached[0]	= orig->fn_attached[0];
 	S._p->fn_attached[1]	= orig->fn_attached[1];
 
-	i_play				(&S,flags&sm_Looped,delay);
+	i_play(&S, flags, delay);
 	
 	if (flags&sm_2D)	
 		S._feedback()->switch_to_2D();
@@ -377,8 +401,7 @@ void	CSoundRender_Core::play_at_pos			( ref_sound& S, CObject* O, const Fvector 
 {
 	if (!bPresent || (0 == S._handle())) return;
 	S._p->g_object		= O;
-	if (S._feedback())	((CSoundRender_Emitter*)S._feedback())->rewind ();
-	else				i_play					(&S,flags&sm_Looped,delay);
+	i_play(&S, flags, delay);
 	
 	S._feedback()->set_position					(pos);
 	
@@ -540,6 +563,7 @@ void						CSoundRender_Core::refresh_env_library()
 }
 void						CSoundRender_Core::refresh_sources()
 {
+	StreamerRules.Load();
 	for (u32 eit=0; eit<s_emitters.size(); eit++)
     	s_emitters[eit]->stop(false);
 	for (u32 sit=0; sit<s_sources.size(); sit++){

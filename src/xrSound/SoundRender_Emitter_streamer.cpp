@@ -72,78 +72,92 @@ void	CSoundRender_Emitter::fill_data(u8* _dest, u32 offset, u32 size)
 	}
 }
 
-void CSoundRender_Emitter::fill_block(void* ptr, u32 size)
+void CSoundRender_Emitter::fill_block(u8* Destination, u32 Size, u32 ReplacedBlock)
 {
-	u8*	dest = (u8*)ptr;
-	u32 dwBytesTotal = get_bytes_total();
-
-	if ( (get_cursor(true)+size) > dwBytesTotal)
+	// Single sounds are culled by the FSM. They never need per-block filter bookkeeping.
+	if (!Parts)
 	{
-		// We are reaching the end of data, what to do?
-		switch (m_current_state)
+		const u32 Total = source()->dwBytesTotal;
+		while (Size)
 		{
-		case stPlaying:
-			{	// Fill as much data as we can, zeroing remainder
-				if(get_cursor(true) >= dwBytesTotal)
-				{
-					// ??? We requested the block after remainder - just zero
-					Memory.mem_fill	(dest,0,size);
-				}else 
-				{
-					// Calculate remainder
-					u32	sz_data		= dwBytesTotal - get_cursor(true);
-					u32 sz_zero		= (get_cursor(true)+size) - dwBytesTotal;
-					VERIFY			(size == (sz_data+sz_zero));
-					fill_data		(dest,get_cursor(false),sz_data);
-					Memory.mem_fill	(dest+sz_data,0,sz_zero);
-				}
-				move_cursor					(size);
-			}
-			break;
-		case stPlayingLooped:
+			if (m_stream_cursor >= Total)
 			{
-            	u32 hw_position				= 0;
-				do{
-					u32	sz_data				= dwBytesTotal - get_cursor(true);
-                    u32 sz_write			= std::min(size-hw_position,sz_data);
-					fill_data				(dest+hw_position,	get_cursor(true),	sz_write);
-                    hw_position				+= sz_write;
-					move_cursor				(sz_write);
-                    set_cursor				(get_cursor(true) % dwBytesTotal );
-                }while(0!=(size-hw_position));
+				if (m_current_state != stPlayingLooped || !Total)
+				{
+					Memory.mem_fill(Destination, 0, Size);
+					m_stream_cursor += Size;
+					return;
+				}
+				m_stream_cursor %= Total;
 			}
-			break;
-		default:
-			FATAL					("SOUND: Invalid emitter state");
+
+			const u32 Count = std::min(Size, Total - m_stream_cursor);
+			fill_data(Destination, m_stream_cursor, Count);
+			m_stream_cursor += Count;
+			Size -= Count;
+			Destination += Count;
+		}
+		return;
+	}
+
+	const u32 Total = get_bytes_total();
+	const bool Filtering = SoundRender->StreamerModeActive;
+	bool Muted = false;
+	while (Size)
+	{
+		if (m_stream_cursor >= Total)
+		{
+			if (m_current_state != stPlayingLooped || !Total)
+			{
+				// Count padding so an attachment or toggle can reconstruct the queue head.
+				Memory.mem_fill(Destination, 0, Size);
+				m_stream_cursor += Size;
+				break;
+			}
+			set_cursor(m_stream_cursor % Total);
+		}
+
+		if (m_stream_cursor - m_cur_handle_cursor >= source()->dwBytesTotal)
+		{
+			set_cursor(m_stream_cursor);
+		}
+		const u32 Offset = m_stream_cursor - m_cur_handle_cursor;
+		if (Offset >= source()->dwBytesTotal)
+		{
+			Memory.mem_fill(Destination, 0, Size);
+			m_stream_cursor += Size;
 			break;
 		}
-	} else {
 
-		u32 bt_handle	= ((CSoundRender_Source*)owner_data->handle)->dwBytesTotal;
-		if(get_cursor(true)+size > m_cur_handle_cursor+bt_handle)
+		const u32 Count = std::min({Size, Total - m_stream_cursor, source()->dwBytesTotal - Offset});
+		if (Filtering && source()->IsStreamerMuted())
 		{
-			R_ASSERT					(owner_data->fn_attached[0].size());
-			
-			u32 rem = 0;
-			if( (m_cur_handle_cursor+bt_handle) > get_cursor(true) )
-			{
-				rem						= (m_cur_handle_cursor+bt_handle) - get_cursor(true);
+			Memory.mem_fill(Destination, 0, Count);
+			Muted = true;
+		}
+		else
+		{
+			fill_data(Destination, Offset, Count);
+		}
+		Destination += Count;
+		Size -= Count;
+		m_stream_cursor += Count;
+	}
 
-#ifdef DEBUG
-				Msg						("reminder from prev source %d",rem);
-#endif // #ifdef DEBUG
-				fill_data				(dest, get_cursor(false), rem);
-				move_cursor				(rem);
-			}
-#ifdef DEBUG
-			Msg							("recurce from next source %d", size-rem);
-#endif // #ifdef DEBUG
-			fill_block					(dest+rem,	size-rem);
-		}else
+	if (Filtering)
+	{
+		if (!ReplacedBlock)
 		{
-			// Everything OK, just stream
-			fill_data					(dest, get_cursor(false), size);
-			move_cursor					(size);
+			Parts->MutedBlocks >>= 1;
+			ReplacedBlock = 1u << (sdef_target_count - 1);
+		}
+		if (Muted)
+		{
+			Parts->MutedBlocks |= ReplacedBlock;
+		}
+		else
+		{
+			Parts->MutedBlocks &= ~ReplacedBlock;
 		}
 	}
 }
