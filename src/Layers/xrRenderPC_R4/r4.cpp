@@ -868,6 +868,27 @@ static void DescribeShadowVertexShader(ID3DShaderReflection& Reflection, SVS& Ve
 	VertexShader.SpotShadowBufferSize = MatrixBufferSize;
 }
 
+// An override of a stock particle shader may rely on IDs restarting with each draw.
+static bool HasDrawIndependentInputs(ID3DShaderReflection& Reflection)
+{
+	D3D11_SHADER_DESC Shader{};
+	if (FAILED(Reflection.GetDesc(&Shader)))
+	{
+		return false;
+	}
+
+	for (u32 Index = 0; Index < Shader.InputParameters; ++Index)
+	{
+		D3D11_SIGNATURE_PARAMETER_DESC Input{};
+		if (FAILED(Reflection.GetInputParameterDesc(Index, &Input)) ||
+			Input.SystemValueType == D3D_NAME_VERTEX_ID || Input.SystemValueType == D3D_NAME_PRIMITIVE_ID)
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
 static HRESULT create_shader(
 		const char* const pTarget,
 		DWORD const* buffer,
@@ -889,6 +910,8 @@ static HRESULT create_shader(
 		ID3DShaderReflection* pReflection = 0;
 
 		_result = D3DReflect(buffer, buffer_size, IID_ID3DShaderReflection, (void**)&pReflection);
+		sps_result->CanMergeParticleDraws = sps_result->CanMergeParticleDraws &&
+			SUCCEEDED(_result) && pReflection && HasDrawIndependentInputs(*pReflection);
 
 		//	Parse constant, texture, sampler binding
 		//	Store input signature blob
@@ -920,6 +943,8 @@ static HRESULT create_shader(
 
 		ID3DShaderReflection* pReflection = 0;
 		_result = D3DReflect(buffer, buffer_size, IID_ID3DShaderReflection, (void**)&pReflection);
+		svs_result->CanMergeParticleDraws = svs_result->CanMergeParticleDraws &&
+			SUCCEEDED(_result) && pReflection && HasDrawIndependentInputs(*pReflection);
 
 		//	Parse constant, texture, sampler binding
 		//	Store input signature blob

@@ -319,7 +319,11 @@ ICF void FillSprite	(PAPI::Particle& m, const Fvector& pos, const Fvector& T, co
 void CParticleEffect::UpdateCache()
 {
 	xrCriticalSectionGuard Guard(onframe_lock);
+	UpdateCacheLocked();
+}
 
+void CParticleEffect::UpdateCacheLocked()
+{
 	if (!m_Def || !m_Def->m_Flags.test(CPEDef::dfSprite) || !m_RT_Flags.is(flRT_Playing))
 		return;
 
@@ -474,7 +478,7 @@ bool CParticleEffect::GetVisibleSprites(Particle*& Particles, u32& Count)
 		return false;
 	}
 
-	UpdateCache();
+	UpdateCacheLocked();
 	Pholder.GetParticles(Particles, Count);
 	return Particles && Count;
 }

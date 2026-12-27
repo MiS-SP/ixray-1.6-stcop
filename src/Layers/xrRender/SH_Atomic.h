@@ -62,6 +62,7 @@ struct ECORE_API SVS : public xr_resource_uniq
 	u16 SpotShadowMatrixOffset = u16(-1);
 	bool PositionOnly = false;
 	bool UsesTreeWind = false;
+	bool CanMergeParticleDraws = false;
 	u32 SpotShadowBufferSize = 0;
 	u16 SpotShadowBoneOffset = 0;
 	u16 SpotShadowBoneCapacity = 0;
@@ -78,6 +79,9 @@ struct ECORE_API SPS : public xr_resource_uniq
 {
 	ID3DPixelShader*					ps;
 	R_constant_table					constants;
+#ifdef USE_DX11
+	bool CanMergeParticleDraws = false;
+#endif
 	~SPS			();
 };
 typedef	resptr_core<SPS,resptr_base<SPS> > ref_ps;

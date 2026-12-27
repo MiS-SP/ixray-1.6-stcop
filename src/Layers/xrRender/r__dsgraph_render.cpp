@@ -1101,6 +1101,38 @@ ICF void RenderNode(mapSorted_Node& N, bool emissive = false)
 #if RENDER == R_R4 && !defined(_EDITOR)
 namespace
 {
+	// Only stock sprite passes verified at shader creation can share a draw.
+	bool CanMergeSortedSprites(const ShaderElement& Element)
+	{
+		if (Element.passes.size() != 1)
+		{
+			return false;
+		}
+
+		const auto& Pass = *Element.passes[0];
+		return Pass.vs && Pass.vs->vs && Pass.vs->CanMergeParticleDraws &&
+			Pass.ps && Pass.ps->ps && Pass.ps->CanMergeParticleDraws &&
+			!(Pass.gs && Pass.gs->gs) && !(Pass.hs && Pass.hs->sh) &&
+			!(Pass.ds && Pass.ds->sh) && !(Pass.cs && Pass.cs->sh);
+	}
+
+#ifdef IXRAY_PROFILER_TRACY
+	struct SortedParticleStats
+	{
+		u32 Empty = 0;
+		u32 Fallback = 0;
+		u32 Ranges = 0;
+		u32 Sprites = 0;
+		u32 Merged = 0;
+		u32 Flushes = 0;
+		u32 Binds = 0;
+		u32 Draws = 0;
+		u32 MaterialSwitches = 0;
+		const ShaderElement* LastMaterial = nullptr;
+	};
+
+	template<bool Profile>
+#endif
 	class SortedParticleBatch
 	{
 		static constexpr u32 SpriteCapacity = 512;
@@ -1120,48 +1152,97 @@ namespace
 		u32 DrawCount = 0;
 		u32 SpriteCount = 0;
 		u32 VertexOffset = 0;
+#ifdef IXRAY_PROFILER_TRACY
+		SortedParticleStats& Stats;
+#endif
 
-		bool Append(mapSorted_Node& Node, PS::CParticleEffect& Effect)
+		enum class AppendResult
+		{
+			Handled,
+			Full,
+			Fallback
+		};
+
+		AppendResult Append(mapSorted_Node& Node, PS::CParticleEffect& Effect)
 		{
 			xrCriticalSectionGuard Guard(Effect.onframe_lock);
 			PAPI::Particle* Particles = nullptr;
 			u32 Count = 0;
 			if (!Effect.GetVisibleSprites(Particles, Count))
 			{
-				Count = 0;
+#ifdef IXRAY_PROFILER_TRACY
+				if constexpr (Profile)
+				{
+					++Stats.Empty;
+				}
+#endif
+				return AppendResult::Handled;
 			}
 
 			const auto& EffectGeometry = Effect.geom;
-			if (Count && (Count > SpriteCapacity || !EffectGeometry ||
-				EffectGeometry->vb != RCache.Vertex.Buffer() || EffectGeometry->vb_stride != sizeof(FVF::LIT)))
+			if (Count > SpriteCapacity || !EffectGeometry ||
+				EffectGeometry->vb != RCache.Vertex.Buffer() || EffectGeometry->vb_stride != sizeof(FVF::LIT))
 			{
-				return false;
+				return AppendResult::Fallback;
 			}
 
-			if (DrawCount == Draws.size() || Count > SpriteCapacity - SpriteCount ||
-				(Count && MappedSprites && Geometry._get() != EffectGeometry._get()))
+			if (Count > SpriteCapacity - SpriteCount || (MappedSprites && Geometry._get() != EffectGeometry._get()))
 			{
-				Flush();
+				return AppendResult::Full;
 			}
 
-			if (Count && !MappedSprites)
+			// The sprite stream is contiguous and already in back-to-front order.
+			// Extend the last range only. Never reorder around a different material.
+			const auto CullMode = Effect.GetSpriteCullMode();
+			Draw* Last = DrawCount ? &Draws[DrawCount - 1] : nullptr;
+			if (Last && Node.val.se && Last->Node->val.se == Node.val.se && Last->CullMode == CullMode &&
+				EffectGeometry->ib == RCache.QuadIB && CanMergeSortedSprites(*Node.val.se))
+			{
+				Last->SpriteCount += Count;
+#ifdef IXRAY_PROFILER_TRACY
+				if constexpr (Profile)
+				{
+					++Stats.Merged;
+				}
+#endif
+			}
+			else
+			{
+				if (DrawCount == Draws.size())
+				{
+					return AppendResult::Full;
+				}
+				Draws[DrawCount++] = { &Node, SpriteCount, Count, CullMode };
+			}
+
+			if (!MappedSprites)
 			{
 				Geometry = EffectGeometry;
 				MappedSprites = static_cast<PAPI::Particle::LITBUFF*>(
 					RCache.Vertex.Lock(SpriteCapacity * 4, sizeof(FVF::LIT), VertexOffset));
 			}
 
-			Draws[DrawCount++] = { &Node, SpriteCount, Count, Count ? Effect.GetSpriteCullMode() : ERHI_CULLMODE::BACK };
 			for (u32 Index = 0; Index < Count; ++Index)
 			{
 				MappedSprites[SpriteCount + Index] = Particles[Index].buff;
 			}
 			SpriteCount += Count;
-			return true;
+#ifdef IXRAY_PROFILER_TRACY
+			if constexpr (Profile)
+			{
+				++Stats.Ranges;
+				Stats.Sprites += Count;
+			}
+#endif
+			return AppendResult::Handled;
 		}
 
 	public:
+#ifdef IXRAY_PROFILER_TRACY
+		explicit SortedParticleBatch(SortedParticleStats& Counters) : Stats(Counters) {}
+#else
 		SortedParticleBatch() = default;
+#endif
 		SortedParticleBatch(const SortedParticleBatch&) = delete;
 		SortedParticleBatch& operator=(const SortedParticleBatch&) = delete;
 
@@ -1178,45 +1259,117 @@ namespace
 				return;
 			}
 
-			if (Visual->Type == MT_PARTICLE_EFFECT && Append(Node, static_cast<PS::CParticleEffect&>(*Visual)))
+			if (Visual->Type == MT_PARTICLE_EFFECT)
 			{
-				return;
+				auto& Effect = static_cast<PS::CParticleEffect&>(*Visual);
+				auto Result = Append(Node, Effect);
+				if (Result == AppendResult::Full)
+				{
+					// Submit without holding the next effect's lock. Re-read its sprites
+					// under the lock instead of retaining a pointer into the simulation.
+					Flush();
+					Result = Append(Node, Effect);
+				}
+				if (Result == AppendResult::Handled)
+				{
+					return;
+				}
+#ifdef IXRAY_PROFILER_TRACY
+				if constexpr (Profile)
+				{
+					++Stats.Fallback;
+				}
+#endif
 			}
 
 			Flush();
+#ifdef IXRAY_PROFILER_TRACY
+			if constexpr (Profile)
+			{
+				Stats.LastMaterial = nullptr;
+			}
+#endif
 			RenderNode(Node);
 		}
 
 	private:
 		void Flush()
 		{
-			// Submit the whole range before another visual can discard the shared stream.
-			if (MappedSprites)
+			if (!MappedSprites)
 			{
-				RCache.Vertex.Unlock(SpriteCount * 4, sizeof(FVF::LIT));
-				MappedSprites = nullptr;
+				return;
 			}
 
+			// Submit the whole range before another visual can discard the shared stream.
+			RCache.Vertex.Unlock(SpriteCount * 4, sizeof(FVF::LIT));
+			MappedSprites = nullptr;
+			RCache.set_Geometry(Geometry);
+
+#ifdef IXRAY_PROFILER_TRACY
+			[[maybe_unused]] const u32 CallsBefore = RCache.stat.calls;
+#endif
+			const ShaderElement* Bound = nullptr;
 			for (u32 Index = 0; Index < DrawCount; ++Index)
 			{
 				const auto& DrawRange = Draws[Index];
-				if (!BindSortedNode(*DrawRange.Node, false) || !DrawRange.SpriteCount)
+				const auto* Element = DrawRange.Node->val.se;
+				// Adjacent stock ranges can share the material even when culling differs.
+				if (!Bound || Bound != Element || !CanMergeSortedSprites(*Element))
 				{
-					continue;
+					if (!BindSortedNode(*DrawRange.Node, false))
+					{
+						continue;
+					}
+					RCache.set_xform_world(Fidentity);
+					Bound = Element;
+#ifdef IXRAY_PROFILER_TRACY
+					if constexpr (Profile)
+					{
+						++Stats.Binds;
+						if (Stats.LastMaterial && Stats.LastMaterial != Element)
+						{
+							++Stats.MaterialSwitches;
+						}
+						Stats.LastMaterial = Element;
+					}
+#endif
 				}
-
-				RCache.set_xform_world(Fidentity);
-				RCache.set_Geometry(Geometry);
 				GRHI->StateManager->SetCullMode(DrawRange.CullMode);
 				const u32 VertexCount = DrawRange.SpriteCount * 4;
 				RCache.Render(ERHI_PRIMITIVE_TOPOLOGY::TRIANGLE_LIST, VertexOffset + DrawRange.FirstSprite * 4, 0, VertexCount, 0, VertexCount / 2);
-				GRHI->StateManager->SetCullMode(ERHI_CULLMODE::BACK);
 			}
+			GRHI->StateManager->SetCullMode(ERHI_CULLMODE::BACK);
+#ifdef IXRAY_PROFILER_TRACY
+			if constexpr (Profile)
+			{
+				++Stats.Flushes;
+				Stats.Draws += RCache.stat.calls - CallsBefore;
+			}
+#endif
 			DrawCount = 0;
 			SpriteCount = 0;
 			Geometry = nullptr;
 		}
 	};
+
+#ifdef IXRAY_PROFILER_TRACY
+	template<bool Profile>
+	void SubmitSortedNodes(std::span<mapSorted_Node* const> Nodes, SortedParticleStats& Stats)
+#else
+	void SubmitSortedNodes(std::span<mapSorted_Node* const> Nodes)
+#endif
+	{
+#ifdef IXRAY_PROFILER_TRACY
+		PROF_EVENT("SortedParticles.Submit");
+		SortedParticleBatch<Profile> Particles(Stats);
+#else
+		SortedParticleBatch Particles;
+#endif
+		for (auto* Node : Nodes)
+		{
+			Particles.Render(*Node);
+		}
+	}
 }
 #endif
 
@@ -1304,13 +1457,48 @@ void R_dsgraph_structure::r_dsgraph_render_sorted()
 	if (!SubspaceCapture::IsDrawing() && !RImplementation.val_bUI)
 	{
 		xr_vector<mapSorted_Node*, render_allocator::helper<mapSorted_Node*>::result> Sorted;
-		Sorted.reserve(mapSorted.size());
-		mapSorted.getRL_P(Sorted);
-		SortedParticleBatch Particles;
-		for (auto* Node : Sorted)
 		{
-			Particles.Render(*Node);
+			PROF_TRACY_EVENT("SortedParticles.Collect");
+			Sorted.reserve(mapSorted.size());
+			mapSorted.getRL_P(Sorted);
 		}
+
+#ifdef IXRAY_PROFILER_TRACY
+		SortedParticleStats Stats;
+		if (ZoneIsActive)
+		{
+			const u32 CallsBefore = RCache.stat.calls;
+			const u32 DiscardsBefore = RCache.Vertex.DiscardID();
+			SubmitSortedNodes<true>(Sorted, Stats);
+
+			// The batch destructor has submitted the tail. One annotation per pass
+			// keeps the counters available by frame through Tracy MCP.
+			ZoneTextF("frame=%u phase=%u nodes=%u empty=%u fallback=%u ranges=%u sprites=%u merged=%u "
+				"flushes=%u binds=%u material_switches=%u draws=%u pass_draws=%u vb_discards=%u",
+				u32(Device.dwFrame), u32(RImplementation.phase), u32(Sorted.size()), Stats.Empty, Stats.Fallback,
+				Stats.Ranges, Stats.Sprites, Stats.Merged, Stats.Flushes, Stats.Binds, Stats.MaterialSwitches, Stats.Draws,
+				RCache.stat.calls - CallsBefore, RCache.Vertex.DiscardID() - DiscardsBefore);
+
+			if (RImplementation.phase == CRender::PHASE_NORMAL)
+			{
+				TracyPlot("SortedParticles.Empty", int64_t(Stats.Empty));
+				TracyPlot("SortedParticles.Fallback", int64_t(Stats.Fallback));
+				TracyPlot("SortedParticles.Ranges", int64_t(Stats.Ranges));
+				TracyPlot("SortedParticles.Sprites", int64_t(Stats.Sprites));
+				TracyPlot("SortedParticles.Merged", int64_t(Stats.Merged));
+				TracyPlot("SortedParticles.Flushes", int64_t(Stats.Flushes));
+				TracyPlot("SortedParticles.Binds", int64_t(Stats.Binds));
+				TracyPlot("SortedParticles.MaterialSwitches", int64_t(Stats.MaterialSwitches));
+				TracyPlot("SortedParticles.Draws", int64_t(Stats.Draws));
+			}
+		}
+		else
+		{
+			SubmitSortedNodes<false>(Sorted, Stats);
+		}
+#else
+		SubmitSortedNodes(Sorted);
+#endif
 	}
 	else
 #endif

@@ -172,6 +172,7 @@ SVS*	CResourceManager::_CreateVS		(const char* _name)
 
 		// duplicate and zero-terminate
 		IReader* file			= FS.r_open(cname);
+		_vs->CanMergeParticleDraws = file && xr_stricmp(_name, "particle") == 0;
 		//	TODO: DX10: HACK: Implement all shaders. Remove this for PS
 		if (!file)
 		{
@@ -273,6 +274,7 @@ SPS*	CResourceManager::_CreatePS			(const char* _name)
 
 		// duplicate and zero-terminate
 		IReader*		R		= FS.r_open(cname);
+		_ps->CanMergeParticleDraws = R && (xr_stricmp(_name, "particle") == 0 || xr_stricmp(_name, "particle_add") == 0);
 		//	TODO: DX10: HACK: Implement all shaders. Remove this for PS
 		if (!R)
 		{
