@@ -484,7 +484,9 @@ float CScriptGameObject::GetWeaponModifier(u32 Type) const
 	{
 		return Owner->GetWeaponModifier((WeaponModifier)Type);
 	}
+#ifdef DEBUG
 	ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "get_weapon_modifier: expected a living entity and a valid modifier type");
+#endif
 	return 1.0f;
 }
 
@@ -495,7 +497,9 @@ bool CScriptGameObject::SetWeaponModifier(u32 Type, float Value)
 		Owner->SetWeaponModifier((WeaponModifier)Type, Value);
 		return true;
 	}
+#ifdef DEBUG
 	ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "set_weapon_modifier: expected a living entity and a valid modifier type");
+#endif
 	return false;
 }
 

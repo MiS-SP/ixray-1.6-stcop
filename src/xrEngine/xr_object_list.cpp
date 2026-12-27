@@ -265,8 +265,8 @@ void CObjectList::Update		(bool bForce)
 	// Destroy
 	if (!destroy_queue.empty()) 
 	{
-		PROF_EVENT("Objects: Process destroy queue");
 #ifdef IXRAY_PROFILER_TRACY
+		PROF_EVENT("Objects: Process destroy queue");
 		ZoneValue(destroy_queue.size());
 #endif
 		{

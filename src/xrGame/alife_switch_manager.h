@@ -61,7 +61,9 @@ private:
 		u64 Generation;
 		ALife::_OBJECT_ID MemberId;
 		ALife::_OBJECT_ID ObjectId;
+#ifdef DEBUG
 		ALife::_OBJECT_ID ParentId;
+#endif
 	};
 
 	bool QuestSquadStagingEnabled = false;

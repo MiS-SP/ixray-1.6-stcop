@@ -147,7 +147,7 @@ bool CRender::get_texture_metadata(const char* absolute_path, RHITextureMetadata
 
 IRHISurface* CRender::texture_load(const char* fRName, u32& ret_msize, bool bStaging)
 {
-	PROF_EVENT("D3D11: Load DDS texture");
+	PROF_TRACY_EVENT("D3D11: Load DDS texture");
 
 	// Moved here just to avoid warning
 	TexMetadata imageInfo{};
@@ -276,7 +276,7 @@ _DDS_CUBE:
 	{
 		HRESULT hr;
 		{
-			PROF_EVENT("D3D11: Load DDS image into memory");
+			PROF_TRACY_EVENT("D3D11: Load DDS image into memory");
 			hr = LoadFromDDSMemory(reader->pointer(), reader->length(), textureFlag, &imageInfo, scratchImage);
 		}
 		if (FAILED(hr))
@@ -305,7 +305,7 @@ _DDS_CUBE:
 			return nullptr;
 		}
 		{
-			PROF_EVENT("D3D11: Create DDS resource");
+			PROF_TRACY_EVENT("D3D11: Create DDS resource");
 			hr = CreateTextureEx(RDevice, scratchImage.GetImages(), scratchImage.GetImageCount(), imageInfo, usage,
 				bindFlags, cpuAccessFlags, miscFlags, CREATETEX_FLAGS::CREATETEX_DEFAULT, &pTexture2D);
 		}
@@ -317,7 +317,7 @@ _DDS_CUBE:
 		}
 
 		{
-			PROF_EVENT("D3D11: Close DDS reader");
+			PROF_TRACY_EVENT("D3D11: Close DDS reader");
 			FS.r_close(reader);
 		}
 		mip_cnt = static_cast<int>(imageInfo.mipLevels);
@@ -347,7 +347,7 @@ _DDS_2D:
 
 		HRESULT hr;
 		{
-			PROF_EVENT("D3D11: Load DDS image into memory");
+			PROF_TRACY_EVENT("D3D11: Load DDS image into memory");
 			hr = LoadFromDDSMemory(reader->pointer(), reader->length(), textureFlag, &imageInfo, scratchImage);
 		}
 		if (FAILED(hr))
@@ -384,12 +384,12 @@ _DDS_2D:
 		}
 
 		{
-			PROF_EVENT("D3D11: Create DDS resource");
+			PROF_TRACY_EVENT("D3D11: Create DDS resource");
 			hr = CreateTextureEx(RDevice, scratchImage.GetImages() + mip_lod, scratchImage.GetImageCount() - mip_lod, imageInfo,
 				usage, bindFlags, cpuAccessFlags, miscFlags, CREATETEX_FLAGS::CREATETEX_DEFAULT, &pTexture2D);
 		}
 		{
-			PROF_EVENT("D3D11: Close DDS reader");
+			PROF_TRACY_EVENT("D3D11: Close DDS reader");
 			FS.r_close(reader);
 		}
 		scratchImage.Release();

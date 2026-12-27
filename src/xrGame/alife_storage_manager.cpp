@@ -42,7 +42,9 @@ bool WriteGameSave(const char* FileName, u32 SourceSize, const void* Data, u32 D
 	fs::create_directories(Destination.parent_path(), Error);
 	if (Error)
 	{
+#ifdef DEBUG
 		Msg("! Cannot create save directory for '%s': %s", FileName, Error.message().c_str());
+#endif
 		return false;
 	}
 
@@ -52,7 +54,9 @@ bool WriteGameSave(const char* FileName, u32 SourceSize, const void* Data, u32 D
 	std::ofstream Writer(Temporary, std::ios::binary | std::ios::noreplace);
 	if (!Writer.is_open())
 	{
+#ifdef DEBUG
 		Msg("! Cannot open temporary save for '%s'", FileName);
+#endif
 		return false;
 	}
 
@@ -69,12 +73,16 @@ bool WriteGameSave(const char* FileName, u32 SourceSize, const void* Data, u32 D
 		{
 			return true;
 		}
+#ifdef DEBUG
 		Msg("! Cannot replace save '%s': %s", FileName, Error.message().c_str());
+#endif
 	}
+#ifdef DEBUG
 	else
 	{
 		Msg("! Cannot write save '%s'", FileName);
 	}
+#endif
 
 	fs::remove(Temporary, Error);
 	return false;
@@ -94,7 +102,9 @@ xr_string CALifeStorageManager::save(const char* save_name_no_check, bool update
 	const auto DirectoryLength = xr_strlen(SavesPath->m_Path);
 	if (DirectoryLength >= NameLimit)
 	{
+#ifdef DEBUG
 		Log("! Save directory leaves no space for a save name");
+#endif
 		return {};
 	}
 	if (save_name_no_check)
@@ -108,7 +118,9 @@ xr_string CALifeStorageManager::save(const char* save_name_no_check, bool update
 	{
 		if (!valid_saved_game_name(SaveName))
 		{
+#ifdef DEBUG
 			Msg("! Save failed: invalid file name - %s", SaveName);
+#endif
 			return {};
 		}
 		xr_strconcat(m_save_name, SaveName, IXRAY_DEF_SAVE_EXTENSION);

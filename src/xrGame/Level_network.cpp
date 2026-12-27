@@ -433,7 +433,7 @@ void CLevel::DispatchDeferredOfflineWorldCommands()
 		return;
 	}
 
-	PROF_EVENT("ALife/DispatchDeferredOfflineWorldCommands");
+	PROF_TRACY_EVENT("ALife/DispatchDeferredOfflineWorldCommands");
 	const xr_scope_exit ClearReplay([this]
 	{
 		ReplayingOfflineConsoleCommand = DeferredOfflineCommandKind::None;

@@ -50,7 +50,7 @@ CSE_ALifeOnlineOfflineGroup* CALifeSimulatorBase::BeginSmartSquad(u16 smart, con
 u16 CALifeSimulatorBase::PrepareSmartMember(u16 smart, u32 slot, const char* section, const Fvector& position,
 	u32 levelVertex, GameGraph::_GRAPH_ID gameVertex)
 {
-	PROF_EVENT("ALife/PrepareSmartMember");
+	PROF_TRACY_EVENT("ALife/PrepareSmartMember");
 	const auto entry = smartSquads.find(smart);
 	if (!slot || entry == smartSquads.end() || IsPublishingSmartSquad())
 		return ALife::INVALID_OBJECT_ID;
@@ -84,7 +84,7 @@ u16 CALifeSimulatorBase::PrepareSmartMember(u16 smart, u32 slot, const char* sec
 
 bool CALifeSimulatorBase::PublishSmartSquad(u16 smart, u32 expected, const luabind::functor<void>& complete)
 {
-	PROF_EVENT("ALife/PublishSmartSquad");
+	PROF_TRACY_EVENT("ALife/PublishSmartSquad");
 	const auto entry = smartSquads.find(smart);
 	auto group = SmartSquadDraftGroup(smart);
 	if (!group || IsPublishingSmartSquad() || !complete || !expected || entry->second.interrupted ||
@@ -194,14 +194,18 @@ void CALifeSimulatorBase::LoadSmartSquads(IReader& source)
 	xr_scope_exit finish([&] { readingSmartSquad = false; chunk->close(); });
 	if (chunk->elapsed() < 6 || chunk->r_u16() != SmartSquadVersion)
 	{
+#ifdef DEBUG
 		Msg("! Unsupported smart squad save chunk; pending formations are suspended");
+#endif
 		return;
 	}
 	// Private STATE_Read must not register draft NPCs in SGM's public offline table.
 	luabind::functor<void> isolateScriptState;
 	if (!ai().script_engine().functor("sgm_respawn.isolate_smart_squad_load", isolateScriptState))
 	{
+#ifdef DEBUG
 		Msg("! Smart squad storage handler unavailable; pending formations are suspended");
+#endif
 		return;
 	}
 	isolateScriptState(true);
@@ -299,7 +303,9 @@ void CALifeSimulatorBase::LoadSmartSquads(IReader& source)
 		}
 		if (!valid || !stream.eof())
 		{
+#ifdef DEBUG
 			Msg("! Smart squad save for owner %u could not be reconciled; formation suspended", ownerId);
+#endif
 			for (auto it = draft.objects.rbegin(); it != draft.objects.rend(); ++it)
 			{
 				CSE_Abstract* object = *it;

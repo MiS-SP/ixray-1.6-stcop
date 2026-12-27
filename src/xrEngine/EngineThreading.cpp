@@ -42,7 +42,11 @@ void XRay::Engine::GameThread()
 	Platform::SetThreadName("X-Ray Game Thread");
 	PROF_START_THREAD("X-Ray Game Thread");
 	{
+#ifdef IXRAY_PROFILER_TRACY
 		PROF_EVENT("HUD UI update");
+#else
+		PROF_EVENT("g_hud OnFrameMT");
+#endif
 		if (g_hud != nullptr)
 		{
 			g_hud->OnFrameMT();
@@ -72,12 +76,19 @@ void XRay::Engine::GameThread()
 		PROF_EVENT("seqFrameMT");
 		Device.seqFrameMT.Process<&pureFrame::OnFrame>();
 	}
+#ifndef IXRAY_PROFILER_TRACY
+	PROF_STOP_THREAD();
+	Platform::SetThreadName("X-Ray Empty Task");
+#endif
+
 	if (g_pGamePersistent != nullptr)
 	{
-		PROF_EVENT("Game: Framework OnFrameMT");
+		PROF_TRACY_EVENT("Game: Framework OnFrameMT");
 		g_pGamePersistent->OnFrameMT();
 	}
 
+#ifdef IXRAY_PROFILER_TRACY
 	PROF_STOP_THREAD();
 	Platform::SetThreadName("X-Ray Empty Task");
+#endif
 }

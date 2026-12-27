@@ -476,11 +476,11 @@ void CALifeSwitchManager::CompleteDeferredOfflineClientRemoval()
 		return;
 	}
 
+#ifdef IXRAY_PROFILER_TRACY
 	PROF_EVENT("ALife/CompleteDeferredOffline");
 	// Msg("[NPC_TRACE] t=%u frame=%u event=offline_removal_done id=%u squad=%u dispatch_frame=%u",
 	// 	Device.dwTimeGlobal, Device.dwFrame, u32(PendingOfflineRemoval.MemberId), u32(PendingOfflineRemoval.SquadId),
 	// 	PendingOfflineRemoval.Frame);
-#ifdef IXRAY_PROFILER_TRACY
 	string128 Details;
 	xr_sprintf(Details, "squad=%u member=%u objects=%u dispatch=%u", u32(PendingOfflineRemoval.SquadId),
 		u32(PendingOfflineRemoval.MemberId), u32(PendingOfflineRemoval.Objects.size()), PendingOfflineRemoval.Frame);
@@ -584,11 +584,11 @@ void CALifeSwitchManager::DrainDeferredOffline()
 		}
 		LastDeferredOfflineFrame = Device.dwFrame;
 
+#ifdef IXRAY_PROFILER_TRACY
 		PROF_EVENT("ALife/DrainDeferredOffline");
 		// Msg("[NPC_TRACE] t=%u frame=%u event=drain_offline id=%u squad=%u remaining=%u objects=%u",
 		// 	Device.dwTimeGlobal, Device.dwFrame, u32(MemberId), u32(Id), u32(OnlineMembers.size()),
 		// 	u32(PendingOfflineRemoval.Objects.size()));
-#ifdef IXRAY_PROFILER_TRACY
 		string128 Details;
 		xr_sprintf(Details, "squad=%u member=%u objects=%u", u32(Id), u32(MemberId), u32(PendingOfflineRemoval.Objects.size()));
 		ZoneText(Details, xr_strlen(Details));
@@ -647,10 +647,12 @@ void CALifeSwitchManager::FinishSquadClientSpawn(ALife::_OBJECT_ID MemberId)
 	if (Spawn.Failed || !Spawn.HasOwner)
 	{
 		FailedSquadClientSpawns.insert_or_assign(MemberId, Spawn.SquadId);
+#ifdef DEBUG
 		if (!Spawn.HasOwner && !Spawn.Failed)
 		{
 			Msg("! Squad client spawn missing owner emission: squad %u, member %u", u32(Spawn.SquadId), u32(MemberId));
 		}
+#endif
 		return;
 	}
 	SquadMembersAwaitingPacketDrain.insert_or_assign(MemberId, Spawn.SquadId);
@@ -758,7 +760,12 @@ u64 CALifeSwitchManager::AddSquadClientSpawnPacket(SquadClientSpawn& Batch, ALif
 {
 	++Batch.PacketCount;
 	const auto Token = NextSquadClientSpawnToken();
-	SquadClientSpawnPackets.emplace(Token, SquadClientSpawnPacket{Batch.Generation, MemberId, Object.ID, Object.ID_Parent});
+	SquadClientSpawnPackets.emplace(Token, SquadClientSpawnPacket{
+		Batch.Generation, MemberId, Object.ID,
+#ifdef DEBUG
+		Object.ID_Parent,
+#endif
+	});
 	return Token;
 }
 
@@ -966,6 +973,7 @@ void CALifeSwitchManager::OnSquadClientSpawnPacket(u64 Token, ESquadClientSpawnR
 	--Batch.PacketCount;
 	if (!Batch.Failed && Result != ESquadClientSpawnResult::Success)
 	{
+#ifdef DEBUG
 		const char* Reason = "packet discarded";
 		switch (Result)
 		{
@@ -976,6 +984,7 @@ void CALifeSwitchManager::OnSquadClientSpawnPacket(u64 Token, ESquadClientSpawnR
 		}
 		Msg("! Squad client package failed: squad %u, member %u, object %u, parent %u (%s)",
 			u32(Batch.SquadId), u32(Packet.MemberId), u32(Packet.ObjectId), u32(Packet.ParentId), Reason);
+#endif
 		Batch.Failed = true;
 	}
 	FinishSquadClientSpawn(Packet.MemberId);
@@ -1129,8 +1138,8 @@ void CALifeSwitchManager::DrainDeferredOnline()
 	}
 
 	LastDeferredOnlineFrame = Device.dwFrame;
-	PROF_EVENT("ALife/DrainDeferredOnline");
 #ifdef IXRAY_PROFILER_TRACY
+	PROF_EVENT("ALife/DrainDeferredOnline");
 	ZoneValue(Id);
 #endif
 

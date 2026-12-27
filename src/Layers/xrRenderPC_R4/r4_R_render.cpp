@@ -1086,7 +1086,12 @@ void CRender::render_forward()
 	}
 
 	PortalTraverser.fade_render();
-	r_dsgraph_render_sorted();
+	{
+#if defined(IXR_WINDOWS) && defined(IXRAY_PROFILER_TRACY) && !defined(IXRAY_PROFILER)
+		TracyD3D11Zone(g_tracyD3D11GPUContext, "Forward_sorted");
+#endif
+		r_dsgraph_render_sorted();
+	}
 
 	g_pGamePersistent->Environment().RenderLast();
 	Target->phase_combine_volumetric();

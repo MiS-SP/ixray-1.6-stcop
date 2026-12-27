@@ -604,7 +604,9 @@ public:
 		const auto Written = Level().SaveLocalGame(S, !IsQuickSave);
 		if (Written.empty())
 		{
+#ifdef DEBUG
 			Msg("! Could not save game '%s'", S);
+#endif
 			return;
 		}
 		if (IsQuickSave)

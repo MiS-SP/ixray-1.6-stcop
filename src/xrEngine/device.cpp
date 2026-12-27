@@ -348,7 +348,11 @@ void CRenderDevice::on_idle		()
 		secondary_tasks.run(&XRay::Engine::GameThread);
 	}
 	{
+#ifdef IXRAY_PROFILER_TRACY
 		PROF_EVENT("Frame: Wait for secondary tasks");
+#else
+		PROF_EVENT("Frame.WaitForSecondaryTasks");
+#endif
 		secondary_tasks.wait();
 	}
 	if (g_RenderPreparation)
@@ -463,12 +467,12 @@ void CRenderDevice::message_loop()
 	while (!quiting)
 	{
 		{
-			PROF_EVENT("Frame: RHI BeginFrame");
+			PROF_TRACY_EVENT("Frame: RHI BeginFrame");
 			GRHI->BeginFrame();
 		}
 
 		{
-			PROF_EVENT("Frame: SDL event pump");
+			PROF_TRACY_EVENT("Frame: SDL event pump");
 			SDL_Event event;
 			while (SDL_PollEvent(&event))
 			{

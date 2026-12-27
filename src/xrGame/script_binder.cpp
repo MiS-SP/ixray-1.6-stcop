@@ -275,13 +275,16 @@ bool CScriptBinder::net_SaveRelevant()
 
 void CScriptBinder::net_Relcase		(CObject *object)
 {
+#ifndef IXRAY_PROFILER_TRACY
+	PROF_EVENT("CScriptBinder::net_Relcase");
+#endif
 	if (!m_object)
 	{
 		return;
 	}
 	if (auto* GameObject = object->cast_game_object())
 	{
-		PROF_EVENT("CScriptBinder::net_Relcase");
+		PROF_TRACY_EVENT("CScriptBinder::net_Relcase");
 		try
 		{
 			m_object->net_Relcase(GameObject->lua_game_object());

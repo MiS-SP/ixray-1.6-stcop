@@ -32,8 +32,8 @@ bool CLevel::QueueClientGeneratedSquadChild(const CSE_Abstract& Child, NET_Packe
 		return false;
 	}
 
-	PROF_EVENT("Spawn: Queue local squad child");
 #ifdef IXRAY_PROFILER_TRACY
+	PROF_EVENT("Spawn: Queue local squad child");
 	ZoneValue((u64(Child.ID_Parent) << 16) | Child.ID);
 #endif
 	NET_Event Event{};
@@ -137,7 +137,7 @@ void CLevel::g_cl_Spawn		(const char* name, u8 rp, u16 flags, Fvector pos)
 
 bool CLevel::g_sv_Spawn		(CSE_Abstract* E, bool* Attached, u64 SquadSpawnToken)
 {
-	PROF_EVENT("CLevel::g_sv_Spawn");
+	PROF_TRACY_EVENT("CLevel::g_sv_Spawn");
 	//-----------------------------------------------------------------
 //	CTimer		T(false);
 
@@ -153,7 +153,7 @@ bool CLevel::g_sv_Spawn		(CSE_Abstract* E, bool* Attached, u64 SquadSpawnToken)
 //	T.Start		();
 	CObject* O;
 	{
-		PROF_EVENT("Spawn: Create client object");
+		PROF_TRACY_EVENT("Spawn: Create client object");
 		O = Objects.Create(*E->s_name);
 	}
 
@@ -233,7 +233,7 @@ bool CLevel::g_sv_Spawn		(CSE_Abstract* E, bool* Attached, u64 SquadSpawnToken)
 
 		if (0xffff != E->ID_Parent)	
 		{
-			PROF_EVENT("Spawn: Attach to parent");
+			PROF_TRACY_EVENT("Spawn: Attach to parent");
 			/*
 			// Generate ownership-event
 			NET_Packet			GEN;

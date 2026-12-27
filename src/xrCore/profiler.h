@@ -71,3 +71,9 @@
 #	define PROF_MEM_ALLOC_CAPTURE(Ptr, Size)
 #	define PROF_MEM_FREE_CAPTURE(Ptr)
 #endif
+
+#ifdef IXRAY_PROFILER_TRACY
+#	define PROF_TRACY_EVENT(Name) PROF_EVENT(Name)
+#else
+#	define PROF_TRACY_EVENT(Name)
+#endif

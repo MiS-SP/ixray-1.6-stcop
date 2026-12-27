@@ -134,22 +134,22 @@ dxRender_Visual*	CModelPool::Instance_Load		(const char* InputName, bool allow_r
 	// Actual loading
 	IReader* data;
 	{
-		PROF_EVENT("ModelPool: Open OGF");
+		PROF_TRACY_EVENT("ModelPool: Open OGF");
 		data = FS.r_open(fn);
 	}
 	{
-		PROF_EVENT("ModelPool: Load visual");
+		PROF_TRACY_EVENT("ModelPool: Load visual");
 		ogf_header H;
 		data->r_chunk_safe(OGF_HEADER,&H,sizeof(H));
 		V = Instance_Create(H.type);
 		V->Load(N,data,0);
 	}
 	{
-		PROF_EVENT("ModelPool: Close OGF");
+		PROF_TRACY_EVENT("ModelPool: Close OGF");
 		FS.r_close(data);
 	}
 	{
-		PROF_EVENT("ModelPool: Register materials");
+		PROF_TRACY_EVENT("ModelPool: Register materials");
 		g_pGamePersistent->RegisterModel(V);
 	}
 
@@ -171,7 +171,7 @@ dxRender_Visual* CModelPool::Instance_Load(const char* name, IReader* data, bool
 	dxRender_Visual	*V;
 
 	{
-		PROF_EVENT("ModelPool: Load visual");
+		PROF_TRACY_EVENT("ModelPool: Load visual");
 		ogf_header			H;
 		data->r_chunk_safe	(OGF_HEADER,&H,sizeof(H));
 		V = Instance_Create (H.type);

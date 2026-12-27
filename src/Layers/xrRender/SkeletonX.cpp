@@ -875,7 +875,7 @@ struct vertHW_4W
 template<typename VertSrc, typename VertHW, typename DeclT, size_t Size, typename VerticesContainer>
 ICF void _Load_hw_generic(CSkeletonX& V, void* _verts_, DeclT(&decl)[Size], VerticesContainer& container)
 {
-	PROF_EVENT("Visual: Prepare skinned geometry");
+	PROF_TRACY_EVENT("Visual: Prepare skinned geometry");
 #ifdef USE_DX11
 	u16 Multiplier = 1;
 #else
@@ -913,7 +913,7 @@ ICF void _Load_hw_generic(CSkeletonX& V, void* _verts_, DeclT(&decl)[Size], Vert
 		dst->quantize(src, Multiplier);
 
 	{
-		PROF_EVENT("Visual: Create skinned vertex buffer");
+		PROF_TRACY_EVENT("Visual: Create skinned vertex buffer");
 		R_ASSERT(RHIUtils::CreateVertexBuffer(&V.p_rm_Vertices, dstOriginal, V.vCount * vStride));
 	}
 	xr_free(dstOriginal);

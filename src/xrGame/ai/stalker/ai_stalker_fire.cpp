@@ -269,6 +269,7 @@ void CAI_Stalker::g_WeaponBones(u16& L, u16& R1, u16& R2)
 
 void CAI_Stalker::Hit(SHit* pHDS)
 {
+#ifdef DEBUG
 	// Temporary diagnostic for the Monolith antenna cutscene.
 	const char* Section = cNameSect_str();
 	const bool TraceCutsceneHit = Section && strcmp(Section, "pri_a18_cutscene_actor") == 0;
@@ -295,6 +296,7 @@ void CAI_Stalker::Hit(SHit* pHDS)
 #endif
 		xrLogger::FlushLog();
 	}
+#endif
 
 	//хит может меняться в зависимости от ранга (новички получают больше хита, чем ветераны)
 	SHit HDS = *pHDS;
@@ -456,10 +458,12 @@ void CAI_Stalker::Hit(SHit* pHDS)
 	{
 		float const damage_factor	= invulnerable() ? 0.f : 100.f;
 		const float CallbackAmount = damage_factor * HDS.damage();
+#ifdef DEBUG
 		if (TraceCutsceneHit)
 		{
 			Msg("[pri_a18_hit] frame=%u id=%hu lua_amount=%.6f", Device.dwFrame, ID(), CallbackAmount);
 		}
+#endif
 		memory().hit().add(CallbackAmount, HDS.direction(), HDS.who, HDS.boneID);
 	}
 
