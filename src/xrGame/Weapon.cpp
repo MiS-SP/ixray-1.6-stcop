@@ -2400,6 +2400,26 @@ bool CWeapon::SwitchZoom(u32 flags)
 	return result;
 }
 
+u8 CWeapon::FindNextAvailableAmmoType(const xr_vector<shared_str>& AmmoTypes, u8 CurrentType, bool Unlimited) const
+{
+	const size_t Count = AmmoTypes.size();
+	if (Count < 2 || Count > undefined_ammo_type || CurrentType >= Count || (!Unlimited && !m_pInventory))
+	{
+		return undefined_ammo_type;
+	}
+
+	for (size_t Step = 1; Step < Count; ++Step)
+	{
+		const size_t Index = (CurrentType + Step) % Count;
+		if (Unlimited || m_pInventory->GetAny(AmmoTypes[Index].c_str()))
+		{
+			return static_cast<u8>(Index);
+		}
+	}
+
+	return undefined_ammo_type;
+}
+
 bool CWeapon::SwitchAmmoType(u32 flags)
 {
 	if (OnClient() || !(flags & CMD_START))
@@ -2439,18 +2459,10 @@ bool CWeapon::SwitchAmmoType(u32 flags)
 		return false;
 	}
 
-	u8 l_newType = AmmoType.MagazineType;
-	bool b1, b2;
-	do
+	const u8 NextType = FindNextAvailableAmmoType(m_ammoTypes, AmmoType.MagazineType, unlimited_ammo());
+	if (NextType != undefined_ammo_type)
 	{
-		l_newType = (l_newType + 1) % (u8)m_ammoTypes.size();
-		b1 = (l_newType != AmmoType.MagazineType);
-		b2 = unlimited_ammo() ? false : (!m_pInventory->GetAny(m_ammoTypes[l_newType].c_str()));
-	} while (b1 && b2);
-
-	if (l_newType != AmmoType.MagazineType)
-	{
-		m_set_next_ammoType_on_reload = l_newType;
+		m_set_next_ammoType_on_reload = NextType;
 		if (OnServer() && SetKeyRepeatFlag(ACTOR_DEFS::EActorKeyflags::kfNEXTAMMO))
 		{
 			Reload();

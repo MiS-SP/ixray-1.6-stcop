@@ -251,7 +251,15 @@ ALife::EInfluenceType CUIHudStatesWnd::get_indik_type( ALife::EHitType hit_type 
 
 void CUIHudStatesWnd::InitFromXml( CUIXml& xml, const char* path )
 {
-	GroupAmmoReserves = xml.ReadAttribInt(path, 0, "group_ammo_reserves", 0) != 0;
+	if (xml.ReadAttribInt(path, 0, "rotate_ammo_reserves", 0) != 0)
+	{
+		ReserveOrder = EAmmoReserveOrder::Rotating;
+	}
+	else
+	{
+		ReserveOrder = xml.ReadAttribInt(path, 0, "group_ammo_reserves", 0) != 0 ? EAmmoReserveOrder::Grouped : EAmmoReserveOrder::Fixed;
+	}
+
     XML_NODE* stored_root = xml.GetLocalRoot();
     if (xml.NavigateToNode(path))
     {
@@ -972,26 +980,44 @@ void CUIHudStatesWnd::UpdateAmmoReserveCounters(const CWeaponMagazined* Weapon)
 {
 	const u8 ActiveAmmoType = Weapon ? Weapon->AmmoType.MagazineType : u8(CWeapon::undefined_ammo_type);
 	const bool ShowPrimaryCounters = m_wpnIconHudMode != EWpnIconHudMode::Caliber;
-	const bool GroupReserves = GroupAmmoReserves && ShowPrimaryCounters && Weapon;
+	const bool Rotate = ReserveOrder == EAmmoReserveOrder::Rotating;
+	const bool ActiveFirst = ReserveOrder != EAmmoReserveOrder::Fixed && ShowPrimaryCounters && Weapon;
 	const char* FirstReserve = m_item_info.fmj_ammo.c_str();
 	const char* SecondReserve = m_item_info.ap_ammo.c_str();
 	string32 ActiveReserveText = {};
 	string32 AlternativeReserveText = {};
 
-	if (GroupReserves && xr_strcmp(m_item_info.total_ammo.c_str(), "∞") != 0)
+	if (ActiveFirst)
 	{
 		// The reserve counters track the primary weapon in both firing modes.
 		const auto& AmmoTypes = Weapon->getAmmoTypes(false);
 		const u8 PrimaryAmmoType = Weapon->GetAmmoType(false);
-		if (PrimaryAmmoType < AmmoTypes.size())
+		const bool ValidType = PrimaryAmmoType != CWeapon::undefined_ammo_type && PrimaryAmmoType < AmmoTypes.size();
+		if (Rotate && !ValidType)
+		{
+			FirstReserve = "";
+			SecondReserve = "";
+		}
+		else if (ValidType && xr_strcmp(m_item_info.total_ammo.c_str(), "∞") != 0)
 		{
 			xr_sprintf(ActiveReserveText, "%d", Weapon->GetAmmoCount_forType(AmmoTypes[PrimaryAmmoType]));
 			int AlternativeReserve = 0;
-			for (u32 Index = 0; Index < AmmoTypes.size(); ++Index)
+			if (Rotate)
 			{
-				if (Index != PrimaryAmmoType)
+				const u8 NextType = Weapon->FindNextAvailableAmmoType(AmmoTypes, PrimaryAmmoType, false);
+				if (NextType != CWeapon::undefined_ammo_type)
 				{
-					AlternativeReserve += Weapon->GetAmmoCount_forType(AmmoTypes[Index]);
+					AlternativeReserve = Weapon->GetAmmoCount_forType(AmmoTypes[NextType]);
+				}
+			}
+			else
+			{
+				for (u32 Index = 0; Index < AmmoTypes.size(); ++Index)
+				{
+					if (Index != PrimaryAmmoType)
+					{
+						AlternativeReserve += Weapon->GetAmmoCount_forType(AmmoTypes[Index]);
+					}
 				}
 			}
 			if (AmmoTypes.size() > 1)
@@ -1016,10 +1042,10 @@ void CUIHudStatesWnd::UpdateAmmoReserveCounters(const CWeaponMagazined* Weapon)
 		}
 	};
 
-	const bool HighlightFirstReserve = GroupReserves ? !Weapon->IsGrenadeMode() : ActiveAmmoType == 0;
+	const bool HighlightFirstReserve = ActiveFirst ? !Weapon->IsGrenadeMode() : ActiveAmmoType == 0;
 	SetCounter(m_ui_weapon_fmj_ammo, ShowPrimaryCounters, FirstReserve, HighlightFirstReserve);
-	SetCounter(m_ui_weapon_ap_ammo, ShowPrimaryCounters, SecondReserve, !GroupReserves && ActiveAmmoType == 1);
-	SetCounter(m_ui_weapon_third_ammo, !GroupReserves, m_item_info.third_ammo.c_str(), ActiveAmmoType == 2);
+	SetCounter(m_ui_weapon_ap_ammo, ShowPrimaryCounters, SecondReserve, !ActiveFirst && ActiveAmmoType == 1);
+	SetCounter(m_ui_weapon_third_ammo, !ActiveFirst && !Rotate, m_item_info.third_ammo.c_str(), ActiveAmmoType == 2);
 }
 
 void CUIHudStatesWnd::UpdateActiveItemInfo(CActor* actor)

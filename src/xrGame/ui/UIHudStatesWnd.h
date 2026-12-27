@@ -59,6 +59,13 @@ private:
 		Mags,
 	};
 
+	enum class EAmmoReserveOrder : u8
+	{
+		Fixed,
+		Grouped,
+		Rotating,
+	};
+
 	struct SHudAmmoCount
 	{
 		int Clip = 0;
@@ -113,7 +120,7 @@ private:
 	bool				m_b_force_update;
 	bool				m_weapon_icon_show_weapon_name = false;
 	bool				m_use_adaptive_ammo_widget = false;
-	bool				GroupAmmoReserves = false;
+	EAmmoReserveOrder	ReserveOrder = EAmmoReserveOrder::Fixed;
 	EWpnIconHudMode		XmlBadgeMode = EWpnIconHudMode::Legacy;
 	EWpnIconHudMode		m_wpnIconHudMode = EWpnIconHudMode::Legacy;
 	EFireModeView		XmlFireModeView = EFireModeView::Raw;

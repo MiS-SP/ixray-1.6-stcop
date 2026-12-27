@@ -712,7 +712,9 @@ bool CWeaponMagazined::TryReload()
 			Actor()->callback(GameObject::eWeaponNoAmmoAvailable)(lua_game_object(), AC);
 		}
 
-		PIItem get_any = m_pInventory->GetAny(m_ammoTypes[AmmoType.MagazineType].c_str());
+		// Honor an explicit selection before falling back to the first available type.
+		const u8 ReloadType = GetTargetAmmoType(IsGrenadeMode());
+		PIItem get_any = ReloadType < m_ammoTypes.size() ? m_pInventory->GetAny(m_ammoTypes[ReloadType].c_str()) : nullptr;
 
 		m_pCurrentAmmo = get_any != nullptr ? get_any->cast_weapon_ammo() : nullptr;
 

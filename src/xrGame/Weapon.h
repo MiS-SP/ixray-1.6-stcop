@@ -888,6 +888,7 @@ public:
 													u32 ParentID = 0xffffffff);
 			void			ReturnAmmoToInventory(xr_map<shared_str, u16>& ammo,
 													xr_map<u16, u16>* ammos_to_sync = nullptr);
+	u8 FindNextAvailableAmmoType(const xr_vector<shared_str>& AmmoTypes, u8 CurrentType, bool Unlimited) const;
 	bool					SwitchAmmoType		(u32 flags);
 
 	virtual	float			Get_PDM_Base		()	const	{ return m_pdm.m_fPDM_disp_base			; };
