@@ -1,9 +1,15 @@
 include(FetchContent)
 
+set(TracyPatchCommand
+    PATCH_COMMAND ${CMAKE_COMMAND}
+    "-DTRACY_PROFILER_SOURCE=<SOURCE_DIR>/public/client/TracyProfiler.cpp"
+    -P "${CMAKE_CURRENT_LIST_DIR}/TracySerialQueue.cmake"
+)
+
 if(MSVC)
     # MSVC 14.51 rejects Tracy's constexpr ETW source location initializer.
-    set(TracyPatchCommand
-        PATCH_COMMAND ${CMAKE_COMMAND}
+    list(APPEND TracyPatchCommand
+        COMMAND ${CMAKE_COMMAND}
         "-DTRACY_ETW_SOURCE=<SOURCE_DIR>/public/client/windows/TracyETW.cpp"
         -P "${CMAKE_CURRENT_LIST_DIR}/TracyETW.cmake"
     )
@@ -25,3 +31,9 @@ set(TRACY_CALLSTACK 1 CACHE BOOL "" FORCE)
 set(TRACY_FIBERS 1 CACHE BOOL "" FORCE)
 
 FetchContent_MakeAvailable(Tracy)
+
+if(WIN32)
+    # The profiler trims Lua stacks while the symbol worker resolves native frames.
+    target_sources(TracyClient PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/3rd-party/tracy/Platform/Windows/TracyDbgHelp.cpp")
+    target_compile_definitions(TracyClient PRIVATE TRACY_DBGHELP_LOCK=IxrTracyDbgHelp)
+endif()
