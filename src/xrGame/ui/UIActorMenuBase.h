@@ -415,6 +415,7 @@ public:
 	virtual void				UpdateActor					() {}
 
 	void						OnInventoryAction			(PIItem pItem, u16 action_type);
+	void						OnPartnerItemDrop			(PIItem Item, bool JustBeforeDestroy);
 	virtual void				Update						();
 	virtual void Show(bool IsVisible) override;
 

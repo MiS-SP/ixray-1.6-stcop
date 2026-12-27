@@ -36,6 +36,7 @@
 #include "actor_anim_defs.h"
 
 #include "UIGameCustom.h"
+#include "ui/UIActorMenu.h"
 #include "ui/UIPdaWnd.h"
 #include "ui/UITalkWnd.h"
 #include "ui/UITaskWnd.h"
