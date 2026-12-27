@@ -1,6 +1,9 @@
 #include "StdAfx.h"
 #include "IPowerManager.h"
 #include "Actor.h"
+#include "HudItem.h"
+#include "ai_space.h"
+#include "../xrScripts/script_engine.h"
 #include "Inventory.h"
 #include "ai_object_location.h"
 #include "alife_simulator_base.h"
@@ -72,12 +75,36 @@ void IPowerManager::DiscardEmptyPowerCell()
 	}
 }
 
-void IPowerManager::DrainPower()
+static void NotifyActorPowerCellDepleted(CInventoryItem& Item)
 {
-	if (!initialized || !is_enabled || GetPowerDrainValue() <= 0.f)
+	CActor* Player = Actor();
+	if (!Player || Item.parent_id() != Player->ID())
 	{
 		return;
 	}
+
+	luabind::functor<void> SendEvent;
+	if (ai().script_engine().functor("SendScriptCallback", SendEvent))
+	{
+		CHudItem* HudItem = Item.cast_hud_item();
+		const bool InHands = HudItem && !HudItem->IsHiding() && HudItem->HudItemData();
+		SendEvent("actor_on_power_cell_depleted", Item.object_id(), InHands);
+	}
+}
+
+void IPowerManager::DrainPower()
+{
+	if (!initialized || !is_enabled || power_drain_value <= 0.f)
+	{
+		return;
+	}
+
+	if (!Device.dwTimeDelta || Device.dwPrecacheFrame || Device.Paused())
+	{
+		return;
+	}
+
+	const float Drain = power_drain_value * static_cast<float>(Device.dwTimeDelta);
 
 	if (GetUsePowerBank())
 	{
@@ -87,7 +114,7 @@ void IPowerManager::DrainPower()
 			float power = pwr_bank->GetPower();
 			if (power > 0.f)
 			{
-				pwr_bank->DecreasePower(GetPowerDrainValue());
+				pwr_bank->DecreasePower(Drain);
 				return;
 			}
 		}
@@ -95,9 +122,19 @@ void IPowerManager::DrainPower()
 
 	if (GetUsePowerCell() && IsPowerCellInstalled())
 	{
-		m_power_cell.current_power -= power_drain_value;
+		const float PreviousPower = m_power_cell.current_power;
+		m_power_cell.current_power -= Drain;
 		clamp(m_power_cell.current_power, 0.f, m_power_cell.max_power);
+		if (m_power_cell.current_power > 0.f)
+		{
+			return;
+		}
+
 		DiscardEmptyPowerCell();
+		if (PreviousPower > 0.f && await_object_id == u32(-1))
+		{
+			NotifyActorPowerCellDepleted(*selfObject);
+		}
 	}
 }
 

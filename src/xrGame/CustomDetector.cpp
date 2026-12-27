@@ -32,8 +32,6 @@ void CCustomDetector::shedule_Update(u32 dt)
 
 	inherited::shedule_Update(dt);
 
-	IPowerManager::SetEnabled(m_bWorking);
-
 	bool isInHands = false;
 	if (attachable_hud_item* itm = g_player_hud->attached_item(1))
 	{
@@ -50,13 +48,10 @@ void CCustomDetector::shedule_Update(u32 dt)
 			m_need_refresh = true;
 			TurnDetectorInternal(false);
 		}
-		else
+		else if (m_need_refresh)
 		{
-			if (m_need_refresh)
-			{
-				m_bWorking = true;
-				m_need_refresh = false;
-			}
+			TurnDetectorInternal(true);
+			m_need_refresh = false;
 		}
 	}
 
@@ -130,7 +125,11 @@ void CCustomDetector::StopArtifactSignal()
 void CCustomDetector::OnStateSwitch(u8 State)
 {
 	inherited::OnStateSwitch(State);
-	if (State == eHiding || State == eHidden)
+	if (GetState() == eHidden)
+	{
+		TurnDetectorInternal(false);
+	}
+	else if (State == eHiding)
 	{
 		StopArtifactSignal();
 	}
@@ -145,7 +144,7 @@ void CCustomDetector::on_b_hud_detach()
 void CCustomDetector::OnH_B_Independent(bool just_before_destroy)
 {
 	inherited::OnH_B_Independent(just_before_destroy);
-	StopArtifactSignal();
+	TurnDetectorInternal(false);
 
 	m_artefacts.clear();
 }
@@ -153,6 +152,7 @@ void CCustomDetector::OnH_B_Independent(bool just_before_destroy)
 void CCustomDetector::TurnDetectorInternal(bool b)
 {
 	m_bWorking = b && (!IPowerManager::IsAllow() || IPowerManager::GetLeftPowerValue() > 0.0f);
+	IPowerManager::SetEnabled(m_bWorking);
 	if (!m_bWorking)
 	{
 		StopArtifactSignal();
@@ -174,4 +174,5 @@ void CCustomDetector::load(IReader& input_packet)
 {
 	inherited::load(input_packet);
 	IPowerManager::net_load(input_packet);
+	IPowerManager::SetEnabled(m_bWorking);
 }

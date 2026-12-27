@@ -17,7 +17,7 @@ private:
 	bool use_power_cells = false;
 	bool use_power_bank = false;
 	bool DestroyEmptyPowerCell = false;
-	float power_drain_value = 0.f;
+	float power_drain_value = 0.f; // Energy per millisecond.
 	bool is_power_cell_installed = false;
 	CInventoryItem* selfObject = nullptr;
 	CObject* m_parent = nullptr;
@@ -45,8 +45,8 @@ public:
 	CInventoryItem* GetSelfObject() { return selfObject; }
 	void SetSelfObject(CInventoryItem* item, CObject* parent) { selfObject = item; m_parent = parent; initialized = true; }
 
-	float GetPowerDrainValue() { return power_drain_value; }
-	void SetPowerDrainValue(float value) { power_drain_value = value; }
+	float GetPowerDrainValue() { return power_drain_value * 1000.f; }
+	void SetPowerDrainValue(float PowerPerSecond) { power_drain_value = PowerPerSecond / 1000.f; }
 
 	bool IsPowerCellInstalled() { return is_power_cell_installed; }
 
