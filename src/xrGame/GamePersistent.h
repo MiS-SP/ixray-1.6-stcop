@@ -54,6 +54,8 @@ class CGamePersistent:
 	void				WeathersUpdate			();
 	void				UpdateDof				();
 
+	u32 LastDiscordClockUpdate = 0;
+
 	xrCriticalSection PendingParticlesLock;
 	xr_vector<xr_shared_ptr<CParticlesObject>> PendingParticles;
 	void FlushPendingParticles();

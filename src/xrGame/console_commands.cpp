@@ -44,7 +44,6 @@
 #include "FreeMP/game_sv_freemp.h"
 #include "ParticlesObject.h"
 #include "gamespy/GameSpy_Full.h"
-#include "../xrCore/discord/discord.h"
 #include "../xrCore/FormatParsers/XML/xrXMLParser.h"
 #include "ai_debug_variables.h"
 #include "CharacterPhysicsSupport.h"
@@ -2561,8 +2560,6 @@ public:
 		// reload language
 		g_pStringTable->ReloadLanguage(args);
 
-		g_Discord.SetStatus(g_pStringTable->translate(EngineExternal().GetTitle().c_str()).c_str());
-
 		execute_console_command_deferred(Console, "ui_reload");
 		
 		if (g_pGamePersistent == nullptr)
@@ -2570,6 +2567,8 @@ public:
 			return;
 		}
 		
+		GamePersistent().SetDiscordStatus();
+
 		// reload language in menu
 		if (MainMenu()->IsActive())
 		{

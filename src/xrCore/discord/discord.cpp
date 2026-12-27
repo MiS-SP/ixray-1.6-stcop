@@ -22,7 +22,9 @@ DiscordShared::~DiscordShared()
 void DiscordShared::Init() noexcept 
 {
 #ifdef IXR_ENABLE_DISCORD
-	auto result = discord::Core::Create(1174634951715594311, DiscordCreateFlags_NoRequireDiscord, &Core);
+	constexpr discord::ClientId ApplicationId = 1586702796118425682;
+	constexpr char ApplicationName[] = "SGM 2.2.1 REVIVE";
+	discord::Core::Create(ApplicationId, DiscordCreateFlags_NoRequireDiscord, &Core);
 
 	if (Core == nullptr)
 		return;
@@ -46,7 +48,9 @@ void DiscordShared::Init() noexcept
 		}
 	);
 
-	Activity.GetAssets().SetLargeImage("logo");
+	Activity.SetName(ApplicationName);
+	Activity.GetAssets().SetLargeImage("https://cdn.discordapp.com/app-icons/1586702796118425682/dfa0cc337b03c03d386867f116683c3c.png?size=512");
+	Activity.GetAssets().SetLargeText(ApplicationName);
 	Activity.SetInstance(true);
 	Activity.SetType(discord::ActivityType::Playing);
 
@@ -62,26 +66,45 @@ void DiscordShared::Update() noexcept
 	if (Core == nullptr)
 		return;
 
-	if (NeedSync)
+	if (NeedSync.load(std::memory_order_relaxed))
 	{
 		SyncActivity();
-		NeedSync = false;
 	}
 
 	Core->RunCallbacks();
 #endif
 }
 
-void DiscordShared::SetStatus(const xr_string& Name) noexcept
+bool DiscordShared::IsActive() const noexcept
 {
-	Status = Name;
-	NeedSync = true;
+#ifdef IXR_ENABLE_DISCORD
+	return Core != nullptr;
+#else
+	return false;
+#endif
 }
 
-void DiscordShared::SetPhase(const xr_string& Name) noexcept
+void DiscordShared::SetStatus(const xr_string& Details, const xr_string& State) noexcept
 {
-	Phase = Name;
-	NeedSync = true;
+	xrCriticalSectionGuard Guard(StatusLock);
+	if (Status == Details && Phase == State)
+	{
+		return;
+	}
+
+	Status = Details;
+	Phase = State;
+	NeedSync.store(true, std::memory_order_relaxed);
+}
+
+void DiscordShared::SetPhase(const xr_string& State) noexcept
+{
+	xrCriticalSectionGuard Guard(StatusLock);
+	if (Phase != State)
+	{
+		Phase = State;
+		NeedSync.store(true, std::memory_order_relaxed);
+	}
 }
 
 void DiscordShared::SyncActivity() noexcept 
@@ -89,8 +112,13 @@ void DiscordShared::SyncActivity() noexcept
 	[[maybe_unused]] static bool isCorrect = true;
 #ifdef IXR_ENABLE_DISCORD
 
-	Activity.SetDetails(Platform::ANSI_TO_UTF8(Status).c_str());
-	Activity.SetState(Platform::ANSI_TO_UTF8(Phase).c_str());
+	// The game thread publishes both lines together for the pre-render worker.
+	{
+		xrCriticalSectionGuard Guard(StatusLock);
+		Activity.SetDetails(Platform::ANSI_TO_UTF8(Status).c_str());
+		Activity.SetState(Platform::ANSI_TO_UTF8(Phase).c_str());
+		NeedSync.store(false, std::memory_order_relaxed);
+	}
 
 	Core->ActivityManager().UpdateActivity
 	(

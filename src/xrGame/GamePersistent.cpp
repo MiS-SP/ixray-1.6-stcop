@@ -52,6 +52,7 @@
 #include "UIGameCustom.h"
 #include "ui/UIMainIngameWnd.h"
 #include "ui/UIPdaWnd.h"
+#include "ui/UIInventoryUtilities.h"
 #include "HUDManager.h"
 #include "../xrUI/UICursor.h"
 
@@ -121,8 +122,6 @@ CGamePersistent::CGamePersistent(void)
 	Fvector3* DofValue		= Console->GetFVectorPtr("r2_dof");
 	if(DofValue)
 	SetBaseDof				(*DofValue);
-
-	g_Discord.SetStatus(g_pStringTable->translate(EngineExternal().GetTitle().c_str()).c_str());
 
 	// Hozar 2002: For some reason 
 	// we need it on scripts runing
@@ -802,6 +801,19 @@ void CGamePersistent::update_game_intro()
 extern CUISequencer * g_tutorial;
 extern CUISequencer * g_tutorial2;
 
+namespace
+{
+	xr_string GetDiscordGameTime()
+	{
+		const shared_str LabelId = "st_game_time_hint";
+		const shared_str Label = g_pStringTable->translate(LabelId);
+		xr_string State = Label.size() && Label != LabelId ? Label.c_str() : "Game time";
+		State += ": ";
+		State += InventoryUtilities::GetTimeAsString(Level().GetPdaTime(), InventoryUtilities::etpTimeToMinutes).c_str();
+		return State;
+	}
+}
+
 void CGamePersistent::OnFrame()
 {
 	PROF_EVENT("CGamePersistent OnFrame");
@@ -844,6 +856,16 @@ if (!g_pGameLevel)
 		return;
 	}
 	if(!g_pGameLevel->bReady)	return;
+
+	constexpr u32 DiscordClockIntervalMs = 5000;
+	if (Device.dwTimeContinual - LastDiscordClockUpdate >= DiscordClockIntervalMs)
+	{
+		LastDiscordClockUpdate = Device.dwTimeContinual;
+		if (!Device.dwPrecacheFrame && !m_pMainMenu->IsActive() && g_Discord.IsActive() && Level().game && g_pStringTable)
+		{
+			g_Discord.SetPhase(GetDiscordGameTime());
+		}
+	}
 
 	// Activate queued demo effectors before selecting the camera for this frame.
 	Level().Cameras().UpdateDeffered();
@@ -1244,8 +1266,14 @@ void CGamePersistent::OnAssetsChanged()
 
 void CGamePersistent::SetDiscordStatus() const
 {
-	if (!g_pGameLevel || !g_pStringTable)
+	if (!g_Discord.IsActive() || !g_pStringTable)
 	{
+		return;
+	}
+
+	if (!g_pGameLevel || !g_pGameLevel->bReady || !Level().game || (m_pMainMenu && m_pMainMenu->IsActive()))
+	{
+		g_Discord.SetStatus(g_pStringTable->translate("st_discord_menu").c_str());
 		return;
 	}
 
@@ -1257,14 +1285,14 @@ void CGamePersistent::SetDiscordStatus() const
 
 	const shared_str Label = g_pStringTable->translate("st_discord_level");
 	const shared_str Caption = g_pStringTable->translate(LevelId.c_str());
-	xr_string Phase;
+	xr_string Details;
 	if (Label.size())
 	{
-		Phase = Label.c_str();
-		Phase += '\t';
+		Details = Label.c_str();
+		Details += ' ';
 	}
-	Phase += Caption.size() ? Caption.c_str() : LevelId.c_str();
-	g_Discord.SetPhase(Phase);
+	Details += Caption.size() ? Caption.c_str() : LevelId.c_str();
+	g_Discord.SetStatus(Details, GetDiscordGameTime());
 }
 
 void CGamePersistent::GetTextureParams(shared_str tex, Frect& out_rect, shared_str& file_name) 

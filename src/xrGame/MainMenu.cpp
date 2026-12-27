@@ -24,7 +24,6 @@
 
 #include "object_broker.h"
 
-#include "../xrCore/discord/discord.h"
 #include <Level.h>
 #include <GamePersistent.h>
 
@@ -170,7 +169,6 @@ void CMainMenu::ReadTextureInfo()
 
 extern ENGINE_API bool	bShowPauseString;
 extern bool				IsGameTypeSingle();
-static xr_string StrMainMenu = g_pStringTable->translate("st_discord_menu").c_str();
 
 void CMainMenu::Activate	(bool bActivate)
 {
@@ -223,8 +221,6 @@ void CMainMenu::Activate	(bool bActivate)
 		
 		Device.seqRender.Add				(this, UI_MAIN_MENU); // 1-console 2-cursor 3-tutorial
 		//Console->Execute					("stat_memory");
-
-		g_Discord.SetPhase(StrMainMenu);
 	}else{
 		m_deactivated_frame					= Device.dwFrame;
 		m_Flags.set							(flActive,				false);
@@ -275,9 +271,9 @@ void CMainMenu::Activate	(bool bActivate)
 			m_Flags.set			(flNeedVidRestart, false);
 			Console->Execute	("vid_restart");
 		}
-
-		GamePersistent().SetDiscordStatus();
 	}
+
+	GamePersistent().SetDiscordStatus();
 }
 
 bool CMainMenu::ReloadUI()
