@@ -203,8 +203,9 @@ void CRenderDevice::on_idle		()
 	Platform::SetThreadName("X-Ray Primary Thread");
 
 	Device.BeginRender();
-	const bool Minimized = SDL_GetWindowFlags(g_AppInfo.Window) & SDL_WINDOW_MINIMIZED;
-	const bool Focus = psDeviceFlags.test(rsFullscreen) || (!Minimized && !main_menu_active && !CImGuiManager::Instance().IsCapturingInputs());
+	const SDL_WindowFlags Flags = SDL_GetWindowFlags(g_AppInfo.Window);
+	const bool Focused = (Flags & SDL_WINDOW_INPUT_FOCUS) && !(Flags & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN));
+	const bool Focus = Focused && (psDeviceFlags.test(rsFullscreen) || (!main_menu_active && !CImGuiManager::Instance().IsCapturingInputs()));
 
 	SDL_SetWindowMouseGrab(g_AppInfo.Window, !g_dedicated_server && !Autotest::Active() && Focus);
 	SDL_SetWindowRelativeMouseMode(g_AppInfo.Window, !g_dedicated_server && !Autotest::Active() && Focus);
@@ -467,11 +468,6 @@ void CRenderDevice::message_loop()
 	while (!quiting)
 	{
 		{
-			PROF_TRACY_EVENT("Frame: RHI BeginFrame");
-			GRHI->BeginFrame();
-		}
-
-		{
 			PROF_TRACY_EVENT("Frame: SDL event pump");
 			SDL_Event event;
 			while (SDL_PollEvent(&event))
@@ -486,6 +482,10 @@ void CRenderDevice::message_loop()
 
 		if (!quiting)
 		{
+			{
+				PROF_TRACY_EVENT("Frame: RHI BeginFrame");
+				GRHI->BeginFrame();
+			}
 			on_idle();
 		}
 	}
@@ -771,7 +771,7 @@ void CRenderDevice::OnWM_Activate(bool active, bool minimized)
 			SDL_ShowCursor();
 		}
 	}
-	else if (!psDeviceFlags.test(rsDeviceActive))
+	else if (!Device.b_is_Active && OldState)
 	{
 		app_inactive_time_start = TimerMM.GetElapsed_ms();
 		Device.seqAppDeactivate.Process<&pureAppDeactivate::OnAppDeactivate>();

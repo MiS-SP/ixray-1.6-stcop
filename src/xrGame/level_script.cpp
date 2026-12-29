@@ -8,6 +8,8 @@
 
 #include "StdAfx.h"
 #include "pch_script.h"
+#include "../xrEngine/xr_level_controller.h"
+#include "../xrEngine/xr_input.h"
 #include "Level.h"
 #include "TextureProfiles.h"
 #include "Actor.h"
@@ -701,6 +703,62 @@ CEnvDescriptor *current_environment(CEnvironment *self_)
 
 extern bool g_bDisableAllInput;
 extern bool g_bDisableMouseMove;
+
+namespace
+{
+	bool AutotestInput(const char* Name, const char* Phase)
+	{
+		if (!Core.ParamsData.test(ECoreParams::autotest) || !g_pGameLevel || !Name || !Phase)
+		{
+			return false;
+		}
+
+		const EGameActions Action = action_name_to_id(Name);
+		if (Action >= kLASTACTION)
+		{
+			return false;
+		}
+
+		const auto& Keys = g_key_bindings[Action].m_keyboard;
+		const auto* Key = Keys[0] ? Keys[0] : Keys[1];
+		auto* Receiver = pInput ? pInput->CurrentIR() : nullptr;
+		if (!Key || !Receiver || Key->dik > MOUSE_5)
+		{
+			return false;
+		}
+
+		const auto Dispatch = [Receiver, Code = Key->dik](auto Keyboard, auto Mouse)
+		{
+			if (Code >= MOUSE_1)
+			{
+				(Receiver->*Mouse)(Code - MOUSE_1);
+			}
+			else
+			{
+				(Receiver->*Keyboard)(Code);
+			}
+		};
+
+		if (xr_strcmp(Phase, "press") == 0)
+		{
+			Dispatch(&IInputReceiver::IR_OnKeyboardPress, &IInputReceiver::IR_OnMousePress);
+		}
+		else if (xr_strcmp(Phase, "hold") == 0)
+		{
+			Dispatch(&IInputReceiver::IR_OnKeyboardHold, &IInputReceiver::IR_OnMouseHold);
+		}
+		else if (xr_strcmp(Phase, "release") == 0)
+		{
+			Dispatch(&IInputReceiver::IR_OnKeyboardRelease, &IInputReceiver::IR_OnMouseRelease);
+		}
+		else
+		{
+			return false;
+		}
+
+		return true;
+	}
+}
 
 void disable_input()
 {
@@ -2068,6 +2126,7 @@ void CLevel::script_register(lua_State *L)
 		def("remove_call",						((void (*) (const luabind::object &, const char*, const char*)) &remove_call)),
 		def("remove_calls_for_object",			remove_calls_for_object),
 		def("present",							is_level_present),
+		def("autotest_input", &AutotestInput),
 		def("disable_input",					disable_input),
 		def("enable_input",						enable_input),
 		def("disable_mouse_move",				disable_mouse_move),

@@ -120,7 +120,9 @@ void CUIGameCustom::OnFrame()
 void CUIGameCustom::Render()
 {
 	PROF_EVENT("CUIGameCustom::Render");
-	if (CActor* Player = Actor(); Player && Player->GetNightVisionEffector())
+	// Single-player HUD can render between actor destruction and respawn on load.
+	CActor* Player = IsGameTypeSingle() ? g_actor : Actor();
+	if (Player && Player->GetNightVisionEffector())
 	{
 		Player->GetNightVisionEffector()->UpdateMask(*this);
 	}
@@ -452,6 +454,18 @@ void CUIGameCustom::StartTalk(bool disable_break)
 
 	TalkMenu->b_disable_break = disable_break;
 	TalkMenu->ShowDialog(true);
+}
+
+void CUIGameCustom::ResetDialogsForLoad()
+{
+	// Quickload keeps the HUD but destroys the Lua state that owns script windows.
+	while (CUIDialogWnd* Dialog = TopInputReceiver())
+	{
+		StopDialog(Dialog);
+	}
+
+	// Render-only windows have no input receiver.
+	CleanInternals();
 }
 
 void CUIGameCustom::HideShownDialogs()
